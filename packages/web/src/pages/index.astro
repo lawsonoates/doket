@@ -1,5 +1,6 @@
 ---
 import Layout from "@/layouts/main.astro"
+import { Check, Copy } from "lucide-react"
 import { siGithub } from "simple-icons"
 import { Sorter } from "@/components/sorter"
 import { buttonVariants } from "@/components/ui/button"
@@ -30,7 +31,47 @@ import { buttonVariants } from "@/components/ui/button"
         repo and organized on disk by issue ID. Built for you and your coding
         agents to write, list, and grep.
       </p>
-      <pre class="mt-4 inline-flex max-w-full items-center gap-2 overflow-x-auto rounded-lg border border-border bg-terminal px-3 py-2 text-xs text-foreground/90 wide:mt-5 wide:text-[13px] short:hidden"><code><span class="select-none text-muted-foreground">$</span> bun add -g @lawsonoates/doket</code></pre>
+      <div class="mt-4 flex max-w-full items-center gap-1 wide:mt-5 short:mt-2">
+        <pre class="min-w-0 whitespace-pre-wrap rounded-lg border border-border bg-terminal px-3 py-2 text-[11px] text-foreground/90 sm:text-xs wide:text-[13px] short:py-1.5"><code><span class="select-none text-muted-foreground">$ </span><span id="install">curl -fsSL https://doket.dev/install | bash</span></code></pre>
+        <button
+          id="copy"
+          type="button"
+          aria-label="Copy install command"
+          class={buttonVariants({
+            variant: "ghost",
+            size: "icon",
+            className: "group/copy text-muted-foreground",
+          })}
+        >
+          <Copy className="group-data-copied/copy:hidden" aria-hidden="true" />
+          <Check className="hidden group-data-copied/copy:block" aria-hidden="true" />
+        </button>
+        <span id="copied" role="status" class="sr-only"></span>
+      </div>
     </Sorter>
   </main>
 </Layout>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>("#copy")
+  const command = document.querySelector("#install")
+  const status = document.querySelector("#copied")
+  let timer: number | undefined
+
+  button?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(command?.textContent ?? "")
+    } catch {
+      // Without clipboard access, select the command so it can be copied by hand.
+      if (command) getSelection()?.selectAllChildren(command)
+      return
+    }
+    button.toggleAttribute("data-copied", true)
+    if (status) status.textContent = "Copied"
+    clearTimeout(timer)
+    timer = window.setTimeout(() => {
+      button.toggleAttribute("data-copied", false)
+      if (status) status.textContent = ""
+    }, 2000)
+  })
+</script>

@@ -440,7 +440,9 @@ export function Sorter({ children }: { children?: ReactNode }) {
     // On narrow screens the controls sit right under the copy, not at the bottom,
     // where in-app browser toolbars (e.g. X's) cover them.
     <div className="mx-auto grid h-full w-full max-w-[1440px] grid-rows-[auto_auto_minmax(0,1fr)] gap-4 p-4 sm:p-6 wide:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] wide:grid-rows-[minmax(0,1fr)_auto_auto_minmax(0,1fr)] wide:gap-x-10 wide:gap-y-6 wide:px-10 short:gap-y-2 short:py-3">
-      <div className="wide:col-start-1 wide:row-start-2">{children}</div>
+      <div className="min-w-0 wide:col-start-1 wide:row-start-2">
+        {children}
+      </div>
       <div className="flex min-w-0 items-center gap-2 wide:col-start-1 wide:row-start-3">
         <Button size="lg" className="h-10 px-4" disabled={busy} onClick={go}>
           {phase === "sorted" || phase === "reset" ? (
