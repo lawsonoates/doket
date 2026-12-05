@@ -8,6 +8,12 @@ curl -fsSL https://doket.dev/install | bash
 npm install -g @lawsonoates/doket
 ```
 
+Install the agent skill:
+
+```bash
+bunx skills add lawsonoates/doket
+```
+
 ## Development
 
 ```bash
