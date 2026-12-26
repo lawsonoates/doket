@@ -39,16 +39,27 @@ const publish = async (dir: string, name: string) => {
   }
 };
 
+// A local AOT build only produces one package. Check the entire set before
+// contacting npm so an incomplete build cannot start a partial publication.
 for (const target of targets) {
   const name = packageName(target);
   const dir = join(dist, name);
   const built = await Bun.file(join(dir, "package.json"))
     .json()
     .catch(() => undefined);
-  if (built?.version !== version) {
-    throw new Error(`Run script/build.ts first: ${name}@${version} is missing`);
+  if (
+    built?.name !== name ||
+    built.version !== version ||
+    !(await Bun.file(join(dir, "bin", "doket")).exists())
+  ) {
+    console.error(`Incomplete release: missing ${name}@${version} in dist/`);
+    process.exit(1);
   }
-  await publish(dir, name);
+}
+
+for (const target of targets) {
+  const name = packageName(target);
+  await publish(join(dist, name), name);
 }
 
 const wrapper = join(dist, "doket");

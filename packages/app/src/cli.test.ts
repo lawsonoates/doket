@@ -7,20 +7,24 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const main = join(import.meta.dir, "main.ts");
+const binary =
+  process.env.DOKET_BIN_PATH && resolve(process.env.DOKET_BIN_PATH);
+const command = binary ? [binary] : [process.execPath, main];
 
 let root: string;
 let home: string;
 
 const doket = (...args: string[]) => {
-  const result = Bun.spawnSync([process.execPath, main, ...args], {
+  const result = Bun.spawnSync([...command, ...args], {
     env: { ...process.env, HOME: root, ISSUE_HOME: home },
   });
   return {
@@ -46,7 +50,7 @@ const temporary = () =>
   readdirSync(home).filter((name) => name.startsWith(".doket-"));
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "doket-test-"));
+  root = mkdtempSync(join(realpathSync(tmpdir()), "doket-test-"));
   home = join(root, "home");
 });
 
@@ -148,7 +152,7 @@ describe("add", () => {
   test("exactly one of several parallel adds wins", async () => {
     const from = source("race.txt", "race");
     const runs = Array.from({ length: 8 }, () =>
-      Bun.spawn([process.execPath, main, "add", "ENG-1", from], {
+      Bun.spawn([...command, "add", "ENG-1", from], {
         env: { ...process.env, HOME: root, ISSUE_HOME: home },
         stderr: "ignore",
         stdout: "ignore",
@@ -171,6 +175,13 @@ describe("ls and path", () => {
       join(home, "ENG-1", "repro.log"),
     ]);
     expect(JSON.parse(doket("ls", "--json").out)).toHaveLength(2);
+    expect(JSON.parse(doket("ls", "eng-1", "--json").out)).toEqual(
+      [".env.sample", "repro.log"].map((name) => ({
+        issue: "ENG-1",
+        name,
+        path: join(home, "ENG-1", name),
+      })),
+    );
   });
 
   test("an empty store lists nothing and is not created", () => {
@@ -203,7 +214,7 @@ describe("ls and path", () => {
 
   test("path never prints an empty store", () => {
     const path = (value: string) =>
-      Bun.spawnSync([process.execPath, main, "path"], {
+      Bun.spawnSync([...command, "path"], {
         env: { ...process.env, HOME: root, ISSUE_HOME: value },
       });
     const blank = path("   ");
@@ -232,11 +243,15 @@ describe("the recipes in --help", () => {
   const run = (recipe: string | undefined) => {
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
-    writeFileSync(
-      join(bin, "doket"),
-      `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`,
-      { mode: 0o755 },
-    );
+    if (binary) {
+      symlinkSync(binary, join(bin, "doket"));
+    } else {
+      writeFileSync(
+        join(bin, "doket"),
+        `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`,
+        { mode: 0o755 },
+      );
+    }
     const result = Bun.spawnSync(["sh", "-c", recipe ?? "false"], {
       env: {
         ...process.env,
@@ -284,6 +299,13 @@ describe("the recipes in --help", () => {
 });
 
 describe("the command", () => {
+  test("generates shell completions", () => {
+    const result = doket("--completions", "bash");
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("doket");
+    expect(result.err).toBe("");
+  });
+
   test("reports its version", () => {
     const { version } = JSON.parse(
       readFileSync(join(import.meta.dir, "..", "package.json"), "utf8"),

@@ -3,13 +3,13 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -21,11 +21,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-
-      - run: bun install --frozen-lockfile
 
       - name: Check the tag matches the package version
+        if: github.event_name == 'push'
         run: |
           version=$(jq -r .version packages/app/package.json)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
@@ -33,13 +31,87 @@ jobs:
             exit 1
           fi
 
+      - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run typecheck
       - run: bun run test
 
-      - name: Build binaries
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+          - runner: macos-15
+            target: darwin-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - run: bun install --frozen-lockfile --filter @doket/app
+      - name: Build trimmed AOT binary
         run: bun run build
         working-directory: packages/app
+
+      - name: Test the packaged executable
+        working-directory: packages/app
+        run: |
+          name=doket-${{ matrix.target }}
+          tar -xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP" doket
+          cmp "dist/$name/bin/doket" "$RUNNER_TEMP/doket"
+          DOKET_BIN_PATH="$RUNNER_TEMP/doket" bun test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: doket-${{ matrix.target }}
+          path: |
+            packages/app/dist/doket-${{ matrix.target }}.tar.gz
+            packages/app/dist/doket-${{ matrix.target }}/package.json
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    permissions:
+      contents: write
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: doket-*
+          merge-multiple: true
+          path: packages/app/dist
+
+      - name: Assemble npm packages from the tested archives
+        working-directory: packages/app/dist
+        run: |
+          for name in doket-{linux,darwin}-{x64,arm64}; do
+            jq -e --arg name "$name" --arg tag "$GITHUB_REF_NAME" \
+              '.name == $name and "v\(.version)" == $tag' "$name/package.json"
+            mkdir "$name/bin"
+            tar -xzf "$name.tar.gz" -C "$name/bin" doket
+            test -x "$name/bin/doket"
+          done
 
       - name: Create GitHub release
         env:
