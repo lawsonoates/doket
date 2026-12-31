@@ -51,7 +51,7 @@ with ENG-1 absent. The `add` input is a deterministic 1 MiB binary file.
 Every invocation must exit successfully, leave stderr empty and match exact
 stdout. The harness also checks written bytes, link counts and source preservation.
 
-## Reproduce on Linux x64
+## Build and test the Bun variants on Linux x64
 
 From this worktree's root:
 
@@ -64,15 +64,9 @@ bun run build --bench --bytecode
 bun run build --bench --bytecode --trim
 bun run build --bench --no-trim
 bun run build --bench
-bin=doket-linux-x64/bin/doket
-python3 bench.py out/jit/$bin out/aot/$bin ../../../glowing-squid/packages/app/doket \
-  --trim out/jit-trim/$bin --bytecode out/bytecode/$bin \
-  --bytecode-trim out/bytecode-trim/$bin --aot-trim out/aot-trim/$bin --runs 30
 ```
 
-The third path points to the sibling Blood worktree. Omit it for Bun builds
-only, or supply another Blood binary. To run Doket's CLI suite against all
-six Bun builds from `packages/app`:
+To run Doket's CLI suite against all six Bun builds from `packages/app`:
 
 ```sh
 for dir in out/{jit,jit-trim,bytecode,bytecode-trim,aot,aot-trim}; do
