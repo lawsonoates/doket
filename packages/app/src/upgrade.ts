@@ -21,7 +21,10 @@ const release = Schema.Struct({
   ),
 });
 
-class Failure extends Schema.TaggedError<Failure>()("UpgradeFailed", {
+class Failure extends Schema.TaggedError<
+  Failure,
+  { readonly brand: unique symbol }
+>()("UpgradeFailed", {
   message: Schema.String,
 }) {}
 
@@ -113,21 +116,17 @@ const upgradeNpm = Effect.fnUntraced(function* (
   yield* verify(path.join(copy, "bin", "doket"), next);
   // Keep the previous package outside automatic cleanup until the swap succeeds.
   const backup = `${stage}.previous`;
+  const restore = fs
+    .rename(backup, dir)
+    .pipe(
+      Effect.mapError(() =>
+        fail(`Could not restore ${dir}. Previous package saved at ${backup}`),
+      ),
+    );
   yield* Effect.uninterruptible(
     Effect.gen(function* () {
       yield* fs.rename(dir, backup);
-      yield* fs.rename(copy, dir).pipe(
-        Effect.catch((err) =>
-          fs.rename(backup, dir).pipe(
-            Effect.mapError(() =>
-              fail(
-                `Could not restore ${dir}. Previous package saved at ${backup}`,
-              ),
-            ),
-            Effect.andThen(Effect.fail(err)),
-          ),
-        ),
-      );
+      yield* fs.rename(copy, dir).pipe(Effect.tapError(() => restore));
       yield* fs
         .remove(backup, { recursive: true })
         .pipe(

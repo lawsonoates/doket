@@ -15,7 +15,10 @@ export const Name = Schema.String.check(
 ).pipe(Schema.brand("Name"));
 export type Name = typeof Name.Type;
 
-export class Missing extends Schema.TaggedError<Missing>()("Missing", {
+export class Missing extends Schema.TaggedError<
+  Missing,
+  { readonly brand: unique symbol }
+>()("Missing", {
   path: Schema.String,
 }) {
   override get message() {
@@ -23,7 +26,10 @@ export class Missing extends Schema.TaggedError<Missing>()("Missing", {
   }
 }
 
-export class Exists extends Schema.TaggedError<Exists>()("Exists", {
+export class Exists extends Schema.TaggedError<
+  Exists,
+  { readonly brand: unique symbol }
+>()("Exists", {
   path: Schema.String,
 }) {
   override get message() {
@@ -31,7 +37,10 @@ export class Exists extends Schema.TaggedError<Exists>()("Exists", {
   }
 }
 
-export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
+export class Invalid extends Schema.TaggedError<
+  Invalid,
+  { readonly brand: unique symbol }
+>()("Invalid", {
   message: Schema.String,
 }) {}
 
@@ -55,8 +64,8 @@ export interface Interface {
     issue: Issue;
     name: Name;
   }) => Effect.Effect<string, Error>;
-  readonly home: () => Effect.Effect<string, Error>;
-  readonly issues: () => Effect.Effect<readonly Directory[], Error>;
+  readonly home: Effect.Effect<string, Error>;
+  readonly issues: Effect.Effect<readonly Directory[], Error>;
   readonly list: (issue: Issue) => Effect.Effect<readonly Artifact[], Error>;
   readonly path: (input: {
     issue: Issue;
@@ -133,7 +142,7 @@ export const layer = (root: string) =>
           }),
         );
 
-      const issues = Effect.fn("Store.issues")(function* () {
+      const issues = Effect.gen(function* () {
         const names = yield* fs.readDirectory(home).pipe(failure(home));
         return (yield* Effect.forEach(
           names.filter(Schema.is(Issue)).sort(),
@@ -146,7 +155,10 @@ export const layer = (root: string) =>
               }),
             ),
         )).flat();
-      });
+      }).pipe(
+        Effect.catchTag("Missing", () => Effect.succeed([])),
+        Effect.withSpan("Store.issues"),
+      );
 
       const list = Effect.fn("Store.list")(function* (issue: Issue) {
         const dir = yield* directory(issue);
@@ -167,7 +179,7 @@ export const layer = (root: string) =>
       return Service.of({
         add: Effect.fn("Store.add")(function* (input) {
           const source = path.resolve(input.source);
-          const name = yield* Schema.decodeUnknownEffect(Name)(
+          const name = yield* Schema.decodeEffect(Name)(
             path.basename(source),
           ).pipe(
             Effect.mapError(
@@ -190,14 +202,12 @@ export const layer = (root: string) =>
           );
         }),
         // Matches the paths of issues and files, and still answers before the store exists.
-        home: () =>
-          fs.realPath(home).pipe(
-            Effect.catchReasons("PlatformError", {
-              NotFound: () => Effect.succeed(home),
-            }),
-          ),
-        issues: () =>
-          issues().pipe(Effect.catchTag("Missing", () => Effect.succeed([]))),
+        home: fs.realPath(home).pipe(
+          Effect.catchReasons("PlatformError", {
+            NotFound: () => Effect.succeed(home),
+          }),
+        ),
+        issues,
         list,
         path: Effect.fn("Store.path")(function* (input) {
           const dir = yield* directory(input.issue);

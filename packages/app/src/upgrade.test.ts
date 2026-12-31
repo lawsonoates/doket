@@ -58,6 +58,7 @@ const github =
 
 const run = Effect.fnUntraced(function* (
   options: Partial<Parameters<typeof upgrade>[0]> = {},
+  filesystem: FileSystem.FileSystem = fs,
 ) {
   const terminal = yield* Console.Console;
   yield* upgrade({
@@ -66,7 +67,7 @@ const run = Effect.fnUntraced(function* (
     request: github(),
     ...options,
   }).pipe(
-    Effect.provideService(FileSystem.FileSystem, fs),
+    Effect.provideService(FileSystem.FileSystem, filesystem),
     Effect.provideService(Path.Path, path),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
@@ -167,7 +168,7 @@ check(
 );
 
 check(
-  "stages a global npm install and rejects a missing native dependency",
+  "checks the native dependency and rolls back a failed global npm swap",
   function* () {
     const root = path.join(home, "lib/node_modules");
     const dir = "@lawsonoates/doket";
@@ -213,6 +214,24 @@ for file in "${native}" "${dir}/bin/doket"; do
 done
 `,
     );
+    // Simulate losing the staged package after verification, during the swap.
+    const swap = yield* Effect.flip(
+      run(
+        { request, npm },
+        {
+          ...fs,
+          rename: (from, to) =>
+            path.basename(from) === "doket" && path.basename(to) === "doket"
+              ? fs.rename(`${from}.missing`, to)
+              : fs.rename(from, to),
+        },
+      ),
+    );
+    expect(swap._tag).toBe("PlatformError");
+    expect(yield* fs.readFileString(binary)).toBe(original);
+    expect(yield* fs.readDirectory(path.join(root, "@lawsonoates"))).toEqual([
+      "doket",
+    ]);
     yield* run({ request, npm });
     expect(yield* fs.readFileString(binary)).toBe(script);
     expect(yield* fs.readDirectory(path.join(root, "@lawsonoates"))).toEqual([

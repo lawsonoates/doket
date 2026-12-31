@@ -55,8 +55,7 @@ Effect.gen(function* () {
     ),
   );
 }).pipe(
-  Effect.provide(storage),
-  Effect.provide(BunServices.layer),
+  Effect.provide(storage.pipe(Layer.provideMerge(BunServices.layer))),
   Effect.catchCause((cause) => {
     process.exitCode = Cause.hasInterruptsOnly(cause) ? 130 : 1;
     const err = Cause.findErrorOption(cause);

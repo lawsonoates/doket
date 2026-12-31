@@ -62,7 +62,7 @@ const list = Command.make(
         );
         return;
       }
-      yield* print(yield* store.issues(), input.json, (dir) => dir.issue);
+      yield* print(yield* store.issues, input.json, (dir) => dir.issue);
     }),
 ).pipe(
   Command.withDescription("List an issue's files, or list all stored issues"),
@@ -83,7 +83,7 @@ const path = Command.make(
               issue: input.issue.value,
               name: Option.getOrUndefined(input.name),
             })
-          : yield* store.home(),
+          : yield* store.home,
       );
     }),
 ).pipe(

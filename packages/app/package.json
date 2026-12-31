@@ -17,7 +17,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "bun check",
+    "typecheck": "tsc --noEmit",
     "build": "bun script/build.ts",
     "publish:npm": "bun script/publish.ts"
   },
