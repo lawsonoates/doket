@@ -14,14 +14,20 @@ const command = binary ? [binary] : [process.execPath, main];
 let root: string;
 let home: string;
 
-const run = (args: string[], claude?: string) => {
+const env = () => ({
+  ...process.env,
+  CLAUDE_CONFIG_DIR: undefined,
+  HOME: root,
+  DOKET_HOME: home,
+  ISSUE_HOME: undefined,
+});
+
+const run = (
+  args: string[],
+  overrides: Record<string, string | undefined> = {},
+) => {
   const result = Bun.spawnSync([...command, ...args], {
-    env: {
-      ...process.env,
-      CLAUDE_CONFIG_DIR: claude,
-      HOME: root,
-      ISSUE_HOME: home,
-    },
+    env: { ...env(), ...overrides },
   });
 
   return {
@@ -41,11 +47,11 @@ const source = Effect.fnUntraced(function* (name: string, content: string) {
 });
 
 const add = Effect.fnUntraced(function* (
-  issue: string,
+  project: string,
   name: string,
   content: string = "",
 ) {
-  const result = doket("add", issue, yield* source(name, content));
+  const result = doket("add", project, yield* source(name, content));
   expect(result.err).toBe("");
 
   return result.out;
@@ -67,10 +73,10 @@ afterEach(() =>
 );
 
 describe("new", () => {
-  check("creates an empty file and prints its path", function* () {
+  check("creates an empty file and preserves project case", function* () {
     const { code, out } = doket("new", "eng-1", "notes.md");
     expect(code).toBe(0);
-    expect(out).toBe(join(home, "ENG-1", "notes.md"));
+    expect(out).toBe(join(home, "eng-1", "notes.md"));
     expect(yield* fs.readFileString(out)).toBe("");
     expect(yield* leftovers).toEqual([]);
   });
@@ -82,10 +88,13 @@ describe("new", () => {
     expect(err).toContain("Already exists");
   });
 
-  test.each([["foo"], ["ENG-0"]])("rejects the issue %s", async (issue) => {
-    expect(doket("new", issue, "notes.md").code).toBe(1);
-    expect(await Effect.runPromise(fs.exists(home))).toBe(false);
-  });
+  test.each(["", ".", "..", "../escape", "/absolute", "a/b", "a\\b", "a\nb"])(
+    "rejects the project name %j before writing",
+    async (project) => {
+      expect(doket("new", project, "notes.md").code).toBe(1);
+      expect(await Effect.runPromise(fs.exists(home))).toBe(false);
+    },
+  );
 
   test.each([["a/b.md"], ["../evil.md"], [".."]])(
     "rejects the name %s",
@@ -97,18 +106,29 @@ describe("new", () => {
     },
   );
 
-  check("leaves no issue behind when the file cannot be created", function* () {
-    expect(doket("new", "ENG-1", "a".repeat(300)).code).toBe(1);
-    expect(doket("ls").out).toBe("");
-    expect(yield* leftovers).toEqual([]);
-  });
+  check(
+    "leaves no project behind when the file cannot be created",
+    function* () {
+      expect(doket("new", "ENG-1", "a".repeat(300)).code).toBe(1);
+      expect(doket("ls").out).toBe("");
+      expect(yield* leftovers).toEqual([]);
+    },
+  );
 
-  check("does not write through a symlinked issue", function* () {
+  check("rejects linked projects and skips them in listings", function* () {
     const outside = join(root, "outside");
     yield* fs.makeDirectory(outside);
     yield* fs.makeDirectory(home);
-    yield* fs.symlink(outside, join(home, "ENG-1"));
-    expect(doket("new", "ENG-1", "notes.md").code).toBe(1);
+    yield* fs.symlink(outside, join(home, "linked"));
+    yield* fs.symlink("loop", join(home, "loop"));
+    yield* fs.symlink("missing", join(home, "dangling"));
+    expect(doket("ls", "--json").out).toBe("[]");
+    expect(doket("ls", "linked").code).toBe(1);
+    expect(doket("path", "linked").code).toBe(1);
+    expect(doket("new", "linked", "notes.md").code).toBe(1);
+    expect(doket("add", "linked", yield* source("test.txt", "x")).code).toBe(1);
+    expect(doket("new", "dangling", "notes.md").code).toBe(1);
+    expect(yield* fs.exists(join(home, "missing"))).toBe(false);
     expect(yield* fs.readDirectory(outside)).toEqual([]);
     expect(yield* leftovers).toEqual([]);
   });
@@ -141,21 +161,24 @@ describe("add", () => {
     );
   });
 
-  test("leaves no issue behind when the source is missing", () => {
+  test("leaves no project behind when the source is missing", () => {
     expect(doket("add", "ENG-1", join(root, "nope")).code).toBe(1);
     expect(doket("ls").out).toBe("");
   });
 
-  check("leaves no issue behind when the source is a directory", function* () {
-    const dir = join(root, "dir");
-    yield* fs.makeDirectory(dir);
-    expect(doket("add", "ENG-1", dir).code).toBe(1);
-    expect(doket("ls").out).toBe("");
-  });
+  check(
+    "leaves no project behind when the source is a directory",
+    function* () {
+      const dir = join(root, "dir");
+      yield* fs.makeDirectory(dir);
+      expect(doket("add", "ENG-1", dir).code).toBe(1);
+      expect(doket("ls").out).toBe("");
+    },
+  );
 
   // Root can read anything, so there is nothing to refuse.
   test.skipIf(process.getuid?.() === 0)(
-    "leaves no issue behind when the source is unreadable",
+    "leaves no project behind when the source is unreadable",
     async () => {
       const from = await Effect.runPromise(source("secret.txt", "x"));
       await Effect.runPromise(fs.chmod(from, 0o000));
@@ -170,7 +193,7 @@ describe("add", () => {
 
     const runs = Array.from({ length: 8 }, () =>
       Bun.spawn([...command, "add", "ENG-1", from], {
-        env: { ...process.env, HOME: root, ISSUE_HOME: home },
+        env: env(),
         stderr: "ignore",
         stdout: "ignore",
       }),
@@ -183,24 +206,72 @@ describe("add", () => {
 });
 
 describe("ls and path", () => {
-  check("list issues and files, including dotfiles", function* () {
+  check("excludes staging without reserving a project prefix", function* () {
+    const stage = join(home, ".doket-\\abcdef");
+    yield* fs.makeDirectory(stage, { recursive: true });
+    yield* fs.makeDirectory(join(home, ".doket-abcdef"));
+    expect(doket("ls").out).toBe(".doket-abcdef");
+    expect(doket("new", path.basename(stage), "notes.md").code).toBe(1);
+    expect(yield* fs.readDirectory(stage)).toEqual([]);
+  });
+
+  check("list projects and files, including dotfiles", function* () {
     yield* add("ENG-1", "repro.log");
     yield* add("ENG-1", ".env.sample");
-    yield* add("DES-2", "flow.png");
-    expect(doket("ls").out.split("\n")).toEqual(["DES-2", "ENG-1"]);
-    expect(doket("ls", "eng-1").out.split("\n")).toEqual([
+    yield* add("japan-trip", "flow.png");
+    const projects = ["ENG-1", "japan-trip"];
+    expect(doket("ls").out.split("\n")).toEqual(projects);
+    expect(doket("ls", "ENG-1").out.split("\n")).toEqual([
       join(home, "ENG-1", ".env.sample"),
       join(home, "ENG-1", "repro.log"),
     ]);
-    expect(JSON.parse(doket("ls", "--json").out)).toHaveLength(2);
-    expect(JSON.parse(doket("ls", "eng-1", "--json").out)).toEqual(
+    expect(JSON.parse(doket("ls", "--json").out)).toEqual(
+      projects.map((project) => ({ project, path: join(home, project) })),
+    );
+    expect(JSON.parse(doket("ls", "ENG-1", "--json").out)).toEqual(
       [".env.sample", "repro.log"].map((name) => ({
-        issue: "ENG-1",
+        project: "ENG-1",
         name,
         path: join(home, "ENG-1", name),
       })),
     );
   });
+
+  check(
+    "uses existing directories without changing their contents",
+    function* () {
+      const project = "Trip to 日本";
+      const dir = join(home, project);
+      const file = join(dir, "Travel plans.pdf");
+      const code = join(dir, "src", "app.ts");
+      yield* fs.makeDirectory(join(dir, "src"), { recursive: true });
+      yield* fs.makeDirectory(join(home, ".archive"));
+      yield* fs.writeFileString(join(home, "other"), "root file");
+      yield* fs.writeFileString(file, "original");
+      yield* fs.writeFileString(code, "source");
+
+      expect(doket("ls").out.split("\n")).toEqual([".archive", project]);
+      expect(doket("ls", ".archive", "--json").out).toBe("[]");
+      expect(doket("ls", project).out).toBe(file);
+      expect(doket("path", project).out).toBe(dir);
+      expect(doket("path", project, "Travel plans.pdf").out).toBe(file);
+      expect(doket("path", project, "src").code).toBe(1);
+      expect(doket("new", "other", "notes.md").code).toBe(1);
+      expect(doket("new", project, "Travel plans.pdf").code).toBe(1);
+      expect(doket("new", project, "notes.md").out).toBe(join(dir, "notes.md"));
+      expect(yield* add(project, "map.png")).toBe(join(dir, "map.png"));
+
+      expect((yield* fs.readDirectory(dir)).sort()).toEqual([
+        "Travel plans.pdf",
+        "map.png",
+        "notes.md",
+        "src",
+      ]);
+      expect(yield* fs.readFileString(join(home, "other"))).toBe("root file");
+      expect(yield* fs.readFileString(file)).toBe("original");
+      expect(yield* fs.readFileString(code)).toBe("source");
+    },
+  );
 
   check("an empty store lists nothing and is not created", function* () {
     expect(doket("ls")).toEqual({ code: 0, err: "", out: "" });
@@ -224,31 +295,60 @@ describe("ls and path", () => {
     },
   );
 
-  check("path spells the store the same way as its issues", function* () {
-    const real = join(root, "real");
-    yield* fs.makeDirectory(real);
-    yield* fs.symlink(real, home);
-    yield* add("ENG-1", "repro.log");
-    expect(doket("path").out).toBe(real);
-    expect(doket("path", "ENG-1").out).toBe(join(real, "ENG-1"));
+  check(
+    "resolves a linked root consistently for paths and listings",
+    function* () {
+      const real = join(root, "real");
+      yield* fs.makeDirectory(real);
+      yield* fs.symlink(real, home);
+      yield* add("ENG-1", "repro.log");
+      expect(doket("path").out).toBe(real);
+      expect(doket("path", "ENG-1").out).toBe(join(real, "ENG-1"));
+      expect(doket("ls", "ENG-1").out).toBe(join(real, "ENG-1", "repro.log"));
+    },
+  );
+
+  check("defaults to ~/projects and leaves the old store alone", function* () {
+    const defaults = { DOKET_HOME: undefined };
+    const dir = join(root, "projects");
+    const old = join(root, "Documents", "issue-files", "ENG-1");
+    yield* fs.makeDirectory(old, { recursive: true });
+    yield* fs.writeFileString(join(old, "notes.md"), "keep");
+
+    expect(run(["path"], defaults).out).toBe(dir);
+    expect(run(["ls", "--json"], defaults).out).toBe("[]");
+    expect(run(["ls", "ENG-1"], defaults).code).toBe(1);
+    expect(run(["path", "ENG-1"], defaults).code).toBe(1);
+    expect(yield* fs.exists(dir)).toBe(false);
+    expect(run(["new", "ENG-1", "notes.md"], defaults).out).toBe(
+      join(dir, "ENG-1", "notes.md"),
+    );
+    expect(yield* fs.readFileString(join(old, "notes.md"))).toBe("keep");
   });
 
-  test("path never prints an empty store", () => {
-    const path = (value: string) =>
-      Bun.spawnSync([...command, "path"], {
-        env: { ...process.env, HOME: root, ISSUE_HOME: value },
-      });
+  check("uses ISSUE_HOME only when DOKET_HOME is unset", function* () {
+    const legacy = join(root, "legacy");
+    const fallback = { DOKET_HOME: undefined, ISSUE_HOME: legacy };
+    expect(run(["path"], { ISSUE_HOME: legacy }).out).toBe(home);
+    expect(run(["path"], fallback).out).toBe(legacy);
+    expect(run(["new", "trip", "notes.md"], fallback).out).toBe(
+      join(legacy, "trip", "notes.md"),
+    );
+    expect(yield* fs.exists(home)).toBe(false);
+  });
 
-    const blank = path("   ");
-    expect(blank.exitCode).toBe(1);
-    expect(blank.stdout.toString()).toBe("");
-    expect(path("").stdout.toString().trim()).toBe(
-      join(root, "Documents", "issue-files"),
+  test("path rejects blank roots and treats empty variables as unset", () => {
+    const blank = run(["path"], { DOKET_HOME: "   " });
+    expect(blank.code).toBe(1);
+    expect(blank.out).toBe("");
+    expect(run(["path"], { DOKET_HOME: "", ISSUE_HOME: "" }).out).toBe(
+      join(root, "projects"),
     );
   });
 
   check("symlinks are skipped by ls and refused by path", function* () {
     yield* add("ENG-1", "repro.log");
+    yield* fs.symlink("loop", join(home, "ENG-1", "loop"));
     yield* fs.symlink(
       yield* source("outside.txt", ""),
       join(home, "ENG-1", "link.txt"),
@@ -281,9 +381,7 @@ describe("the recipes in --help", () => {
 
     const result = Bun.spawnSync(["sh", "-c", recipe ?? "false"], {
       env: {
-        ...process.env,
-        HOME: root,
-        ISSUE_HOME: home,
+        ...env(),
         PATH: `${bin}:${process.env.PATH}`,
       },
     });
@@ -294,8 +392,8 @@ describe("the recipes in --help", () => {
   beforeEach(() =>
     Effect.runPromise(
       Effect.gen(function* () {
-        yield* add("ENG-123", "report.md", "text in a file\n");
-        yield* add("ENG-123", ".env.sample", "text in a dotfile\n");
+        yield* add("japan-trip", "report.md", "text in a file\n");
+        yield* add("japan-trip", ".env.sample", "text in a dotfile\n");
         yield* add("DES-2", "other.txt", "text elsewhere\n");
         yield* fs.writeFileString(join(home, ".gitignore"), "*\n");
         yield* fs.writeFileString(join(home, ".ignore"), "*\n");
@@ -305,14 +403,14 @@ describe("the recipes in --help", () => {
 
   check("grep searches every file, including dotfiles", function* () {
     const found = yield* run(recipes()[0]);
-    expect(found).toContain(join(home, "ENG-123", "report.md"));
-    expect(found).toContain(join(home, "ENG-123", ".env.sample"));
+    expect(found).toContain(join(home, "japan-trip", "report.md"));
+    expect(found).toContain(join(home, "japan-trip", ".env.sample"));
     expect(found).toContain(join(home, "DES-2", "other.txt"));
   });
 
-  check("grep can be limited to one issue", function* () {
+  check("grep can be limited to one project", function* () {
     const found = yield* run(recipes()[1]);
-    expect(found).toContain(join(home, "ENG-123", ".env.sample"));
+    expect(found).toContain(join(home, "japan-trip", ".env.sample"));
     expect(found).not.toContain("DES-2");
   });
 
@@ -320,14 +418,14 @@ describe("the recipes in --help", () => {
     "ripgrep finds hidden and ignored files",
     async () => {
       const found = await Effect.runPromise(run(recipes()[2]));
-      expect(found).toContain(join(home, "ENG-123", ".env.sample"));
+      expect(found).toContain(join(home, "japan-trip", ".env.sample"));
       expect(found).toContain(join(home, "DES-2", "other.txt"));
     },
   );
 
   check("find locates a file by name", function* () {
     expect((yield* run(recipes()[3])).trim()).toBe(
-      join(home, "ENG-123", "report.md"),
+      join(home, "japan-trip", "report.md"),
     );
   });
 });
@@ -343,7 +441,7 @@ describe("skill install", () => {
     join(root, agent, "skills", "doket", "SKILL.md");
 
   check(
-    "installs the bundled skill without creating a Claude config or issue store",
+    "installs the bundled skill without creating a Claude config or project root",
     function* () {
       const { code, err, out } = doket("skill", "install");
       expect(code).toBe(0);
@@ -372,7 +470,9 @@ describe("skill install", () => {
       yield* fs.makeDirectory(join(root, ".claude"));
       const dir = join(root, "custom config");
       yield* fs.makeDirectory(dir);
-      expect(run(["skill", "install"], dir).code).toBe(0);
+      expect(run(["skill", "install"], { CLAUDE_CONFIG_DIR: dir }).code).toBe(
+        0,
+      );
       expect(yield* fs.readFileString(copy("custom config"))).toBe(bundled);
       expect(yield* fs.exists(copy(".claude"))).toBe(false);
     },

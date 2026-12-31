@@ -19,12 +19,17 @@ import { layer } from "./store.ts";
 const storage = Layer.unwrap(
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const root = yield* Config.option(Config.String("ISSUE_HOME"));
+    const root = yield* Config.option(Config.String("DOKET_HOME"));
 
     if (Option.isSome(root)) return layer(root.value);
+
+    const legacy = yield* Config.option(Config.String("ISSUE_HOME"));
+
+    if (Option.isSome(legacy)) return layer(legacy.value);
+
     const home = yield* Config.NonEmptyString("HOME");
 
-    return layer(path.join(home, "Documents", "issue-files"));
+    return layer(path.join(home, "projects"));
   }),
 );
 

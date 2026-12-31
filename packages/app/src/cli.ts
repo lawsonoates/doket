@@ -1,13 +1,10 @@
 import { Console, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { install } from "./skill.ts";
-import { Issue, Name, Service as Store } from "./store.ts";
+import { Name, Project, Service as Store } from "./store.ts";
 import { upgrade } from "./upgrade.ts";
 
-const issue = Argument.String("issue").pipe(
-  Argument.map((value) => value.toUpperCase()),
-  Argument.withSchema(Issue),
-);
+const project = Argument.String("project").pipe(Argument.withSchema(Project));
 
 const name = Argument.String("name").pipe(Argument.withSchema(Name));
 
@@ -27,7 +24,7 @@ const print = <A>(
         structured ? JSON.stringify(items) : items.map(line).join("\n"),
       );
 
-const create = Command.make("new", { issue, name }, (input) =>
+const create = Command.make("new", { project, name }, (input) =>
   Effect.gen(function* () {
     const store = yield* Store;
     yield* Console.log(yield* store.create(input));
@@ -38,7 +35,7 @@ const create = Command.make("new", { issue, name }, (input) =>
 
 const add = Command.make(
   "add",
-  { issue, source: Argument.String("source") },
+  { project, source: Argument.String("source") },
   (input) =>
     Effect.gen(function* () {
       const store = yield* Store;
@@ -46,20 +43,20 @@ const add = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Copy a file into an issue and print its absolute path",
+    "Copy a file into a project and print its absolute path",
   ),
 );
 
 const list = Command.make(
   "ls",
-  { issue: issue.pipe(Argument.optional), json },
+  { project: project.pipe(Argument.optional), json },
   (input) =>
     Effect.gen(function* () {
       const store = yield* Store;
 
-      if (Option.isSome(input.issue)) {
+      if (Option.isSome(input.project)) {
         yield* print(
-          yield* store.list(input.issue.value),
+          yield* store.list(input.project.value),
           input.json,
           (file) => file.path,
         );
@@ -67,25 +64,25 @@ const list = Command.make(
         return;
       }
 
-      yield* print(yield* store.issues, input.json, (dir) => dir.issue);
+      yield* print(yield* store.projects, input.json, (dir) => dir.project);
     }),
 ).pipe(
-  Command.withDescription("List an issue's files, or list all stored issues"),
+  Command.withDescription("List projects or the top-level files in a project"),
 );
 
 const path = Command.make(
   "path",
   {
-    issue: issue.pipe(Argument.optional),
+    project: project.pipe(Argument.optional),
     name: name.pipe(Argument.optional),
   },
   (input) =>
     Effect.gen(function* () {
       const store = yield* Store;
       yield* Console.log(
-        Option.isSome(input.issue)
+        Option.isSome(input.project)
           ? yield* store.path({
-              issue: input.issue.value,
+              project: input.project.value,
               name: Option.getOrUndefined(input.name),
             })
           : yield* store.home,
@@ -93,7 +90,7 @@ const path = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Print the absolute path of the store, or of an existing issue or file",
+    "Print the absolute path of the project root, an existing project or a file",
   ),
 );
 
@@ -140,7 +137,7 @@ const update = Command.make(
 ).pipe(Command.withDescription("Upgrade Doket to the latest stable release"));
 
 export const command = Command.make("doket").pipe(
-  Command.withDescription("Keep the files for each Linear issue together"),
+  Command.withDescription("Organize files in project directories"),
   Command.withSubcommands([create, add, list, path, skill, update]),
   Command.withExamples([
     {
@@ -148,8 +145,8 @@ export const command = Command.make("doket").pipe(
       description: "Search the text of every file",
     },
     {
-      command: 'grep -rn "text" "$(doket path ENG-123)"',
-      description: "Search the text of one issue's files",
+      command: 'grep -rn "text" "$(doket path japan-trip)"',
+      description: "Search the text of one project's files",
     },
     {
       command: 'rg --hidden --no-ignore "text" "$(doket path)"',

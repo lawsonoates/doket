@@ -4,7 +4,7 @@
   "version": "0.0.2",
   "private": true,
   "license": "MIT",
-  "description": "Keep the files for each Linear issue together",
+  "description": "Organize files in project directories",
   "homepage": "https://doket.dev",
   "repository": {
     "type": "git",
