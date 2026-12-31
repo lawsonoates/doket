@@ -1,6 +1,8 @@
 import { Console, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { install } from "./skill.ts";
 import { Issue, Name, Service as Store } from "./store.ts";
+import { upgrade } from "./upgrade.ts";
 
 const issue = Argument.String("issue").pipe(
   Argument.map((value) => value.toUpperCase()),
@@ -90,9 +92,51 @@ const path = Command.make(
   ),
 );
 
+const messages = {
+  current: "Agent skill is up to date",
+  installed: "Installed the agent skill",
+  kept: "Kept your changed agent skill (--force replaces it)",
+  skipped: "Skipped a linked or nonstandard skill path",
+  updated: "Updated the agent skill",
+};
+
+const setup = Command.make(
+  "install",
+  {
+    force: Flag.Boolean("force").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Replace a skill that has been changed"),
+    ),
+  },
+  (input) =>
+    Effect.gen(function* () {
+      yield* print(
+        yield* install(input.force),
+        false,
+        (result) => `${messages[result.status]}: ${result.file}`,
+      );
+    }),
+).pipe(Command.withDescription("Install or update the agent skill"));
+
+const skill = Command.make("skill").pipe(
+  Command.withDescription("Manage the Doket skill for coding agents"),
+  Command.withSubcommands([setup]),
+);
+
+const update = Command.make(
+  "upgrade",
+  {
+    check: Flag.Boolean("check").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Show the latest version without installing it"),
+    ),
+  },
+  ({ check }) => upgrade({ check }),
+).pipe(Command.withDescription("Upgrade Doket to the latest stable release"));
+
 export const command = Command.make("doket").pipe(
   Command.withDescription("Keep the files for each Linear issue together"),
-  Command.withSubcommands([create, add, list, path]),
+  Command.withSubcommands([create, add, list, path, skill, update]),
   Command.withExamples([
     {
       command: 'grep -rn "text" "$(doket path)"',

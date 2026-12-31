@@ -3,6 +3,7 @@
 #   curl -fsSL https://doket.dev/install | bash
 #   curl -fsSL https://doket.dev/install | VERSION=0.0.1 bash
 # DOKET_INSTALL sets the directory, which defaults to ~/.local/bin.
+# It also installs the agent skill. Set DOKET_NO_SKILL=1 to skip that.
 set -euo pipefail
 
 repo="lawsonoates/doket"
@@ -39,6 +40,13 @@ tar -xzf "$tmp/$asset" -C "$tmp"
 mkdir -p "$dir"
 install -m 755 "$tmp/doket" "$dir/doket"
 echo "Installed $("$dir/doket" --version) to $dir/doket"
+
+# Older releases, which VERSION can select, have no skill command.
+if [ "${DOKET_NO_SKILL:-}" != 1 ] &&
+  grep -qE '^ +skill ' <<<"$("$dir/doket" --help </dev/null)"; then
+  "$dir/doket" skill install </dev/null ||
+    printf 'Could not install the agent skill. Retry with: %q skill install\n' "$dir/doket" >&2
+fi
 
 case ":$PATH:" in
   *":$dir:"*) ;;

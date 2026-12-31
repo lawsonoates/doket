@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { homedir } from "node:os";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import {
   Cause,
@@ -19,10 +18,10 @@ import { layer } from "./store.ts";
 const storage = Layer.unwrap(
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const root = yield* Config.String("ISSUE_HOME").pipe(
-      Config.withDefault(path.join(homedir(), "Documents", "issue-files")),
-    );
-    return layer(root);
+    const root = yield* Config.option(Config.String("ISSUE_HOME"));
+    if (Option.isSome(root)) return layer(root.value);
+    const home = yield* Config.NonEmptyString("HOME");
+    return layer(path.join(home, "Documents", "issue-files"));
   }),
 );
 

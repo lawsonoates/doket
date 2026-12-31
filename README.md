@@ -8,11 +8,44 @@ curl -fsSL https://doket.dev/install | bash
 npm install -g @lawsonoates/doket
 ```
 
-Install the agent skill:
+## Upgrading
 
 ```bash
-bunx skills add lawsonoates/doket
+doket upgrade --check  # Compare versions without installing anything
+doket upgrade          # Install the latest stable version
 ```
+
+For versions without `upgrade`, rerun the original installation command once
+after a release with this feature is available.
+
+Standalone installs use GitHub Releases. Doket checks the archive's SHA-256
+digest and runs the new executable's `--version` before replacing the old one.
+If you installed outside `~/.local/bin`, set `DOKET_INSTALL` to the same
+directory when upgrading.
+
+Global npm installs use npm's `latest` version, which may lag behind GitHub
+while a release awaits approval. Doket stages and tests the package before
+switching. For a local dependency, use your project's package manager.
+
+Upgrades refresh an installed Doket skill without forcing edits. Set
+`DOKET_NO_SKILL=1` to skip that step. Doket checks for updates only on request.
+
+## Agent skill
+
+The shell installer adds the bundled skill to `~/.agents/skills/doket/`.
+If your Claude Code config directory (`~/.claude` or `$CLAUDE_CONFIG_DIR`)
+exists, it also installs a copy under `skills/doket/` there.
+To skip this step, use `curl -fsSL https://doket.dev/install | DOKET_NO_SKILL=1 bash`.
+
+After installing or upgrading with npm, run:
+
+```bash
+doket skill install
+```
+
+Rerunning the command updates copies Doket installed and preserves local edits.
+Use `doket skill install --force` to replace edited copies. Linked skills are
+left alone. For other agents, use `bunx skills add lawsonoates/doket`.
 
 ## Development
 
