@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Fiber, Layer, Option } from "effect";
 import { check, fs, path, temporary } from "../test/fixtures.ts";
 import { layer, Project, Service } from "./store.ts";
 
@@ -221,6 +221,51 @@ check(
     expect(yield* fs.readDirectory(home)).toEqual([project]);
   },
 );
+
+check("a waiting writer resumes when the lock holder is killed", function* () {
+  const store = yield* open(home);
+  yield* fs.makeDirectory(dir, { recursive: true });
+  const holder = path.join(import.meta.dir, "../test/hold.ts");
+
+  const writer = yield* Effect.acquireUseRelease(
+    Effect.sync(() =>
+      Bun.spawn([process.execPath, holder], {
+        cwd: dir,
+        stdout: "pipe",
+        stderr: "inherit",
+      }),
+    ),
+    (child) =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.promise(() =>
+          child.stdout.getReader().read(),
+        );
+
+        expect(new TextDecoder().decode(signal.value).trim()).toBe("locked");
+
+        const fiber = yield* Effect.forkChild(
+          store.create({ project, description: "waiting" }),
+        );
+
+        const result = yield* Fiber.join(fiber).pipe(
+          Effect.timeoutOption("100 millis"),
+        );
+
+        expect(Option.isNone(result)).toBe(true);
+
+        return fiber;
+      }),
+    (child) =>
+      Effect.promise(async () => {
+        child.kill("SIGKILL");
+        await child.exited;
+        expect(child.signalCode).toBe("SIGKILL");
+      }),
+  );
+
+  expect(yield* Fiber.join(writer)).toBe(path.join(dir, "001.waiting.md"));
+  expect(yield* fs.readDirectory(home)).toEqual([project]);
+});
 
 check(
   "independent stores assign distinct numbers to concurrent creates and imports",

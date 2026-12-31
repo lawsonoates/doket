@@ -59,10 +59,13 @@ const Extension = Schema.String.check(
   }),
 ).pipe(Schema.brand("Extension"));
 
-export interface Suffix {
+interface Suffix {
   readonly description: typeof Description.Type;
   readonly extension: typeof Extension.Type;
 }
+
+// Skip unrelated names before stat. The full schema still decides what counts.
+export const candidate = (name: string) => /^[0-9]+\./u.test(name);
 
 const Prefix = Schema.String.check(Schema.isPattern(/^[0-9]{3,}$/u)).pipe(
   Schema.decodeTo(Schema.BigInt.check(Schema.isGreaterThanBigInt(0n)), {

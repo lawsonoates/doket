@@ -1,15 +1,7 @@
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Predicate,
-  Schedule,
-  Schema,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import * as Filename from "./filename.ts";
+import { lock } from "./lock.ts";
 
 const segment = /^(?!\.{1,2}$)[^/\\\p{Cc}]+$/u;
 
@@ -149,74 +141,20 @@ export const layer = (root: string) =>
       const entries = Effect.fnUntraced(function* (
         dir: string,
         type: "Directory" | "File",
+        filter?: (name: string) => boolean,
       ) {
         const names = yield* fs.readDirectory(dir).pipe(failure(dir));
 
-        return yield* Effect.filter(names, (name) =>
-          fs.lstat(path.join(dir, name)).pipe(
-            Effect.map((info) => info.type === type),
-            // Entries can disappear between reading the directory and checking their type.
-            Effect.catchReasons("PlatformError", {
-              NotFound: () => Effect.succeed(false),
-            }),
-          ),
-        );
-      });
-
-      // Lock the scan and link together: writers with different descriptions
-      // would otherwise succeed at linking two different filenames for one number.
-      const numbered = Effect.fnUntraced(function* (
-        project: Project,
-        copy: string,
-        suffix: Filename.Suffix,
-      ) {
-        const key = Bun.hash(project.normalize("NFC").toLowerCase());
-        const lock = path.join(yield* base, `.doket-\\${key}.lock`);
-        const stage = path.dirname(copy);
-
-        const acquire = fs.symlink(stage, lock).pipe(
-          Effect.retry({
-            while: (err) => Predicate.isTagged(err.reason, "AlreadyExists"),
-            schedule: Schedule.spaced("20 millis"),
-            times: 250,
-          }),
-          Effect.catchReasons("PlatformError", {
-            AlreadyExists: () =>
-              Effect.fail(
-                new Invalid({
-                  message: `Project is busy. Check for an active writer or a stale lock: ${lock}`,
-                }),
-              ),
-          }),
-        );
-
-        return yield* Effect.acquireUseRelease(
-          acquire,
-          () =>
-            Effect.gen(function* () {
-              const dir = yield* directory(project, true);
-
-              const name = yield* Filename.next(
-                yield* entries(dir, "File"),
-                suffix,
-              );
-
-              const file = path.join(dir, name);
-              // Publish the complete copy atomically, refusing any existing entry.
-              yield* fs.link(copy, file).pipe(failure(file));
-
-              return file;
-            }),
-          () =>
-            Effect.gen(function* () {
-              if ((yield* fs.readLink(lock)) !== stage) {
-                return yield* new Invalid({
-                  message: `Project lock changed: ${lock}`,
-                });
-              }
-
-              yield* fs.remove(lock);
-            }),
+        return yield* Effect.filter(
+          filter ? names.filter(filter) : names,
+          (name) =>
+            fs.lstat(path.join(dir, name)).pipe(
+              Effect.map((info) => info.type === type),
+              // Entries can disappear between reading the directory and checking their type.
+              Effect.catchReasons("PlatformError", {
+                NotFound: () => Effect.succeed(false),
+              }),
+            ),
         );
       });
 
@@ -238,7 +176,17 @@ export const layer = (root: string) =>
         const copy = path.join(stage, "file");
         yield* write(copy);
 
-        return yield* numbered(input.project, copy, suffix);
+        // Keep the scan and link under one lock even for different descriptions.
+        const dir = yield* directory(input.project, true);
+        yield* lock(fs, dir);
+        const names = yield* entries(dir, "File", Filename.candidate);
+        const name = yield* Filename.next(names, suffix);
+        const file = path.join(dir, name);
+
+        // Publish the complete copy atomically, refusing any existing entry.
+        yield* fs.link(copy, file).pipe(failure(file));
+
+        return file;
       }, Effect.scoped);
 
       const projects = Effect.gen(function* () {
