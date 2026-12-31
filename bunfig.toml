@@ -2,10 +2,45 @@
 ignorePatterns = ["tools/anti-slop/**"]
 
 [lint]
+typeAware = true
+maxWarnings = 0
+reportUnusedDisableDirectives = "error"
 ignorePatterns = ["tools/anti-slop/**"]
 plugins = ["./tools/anti-slop/index.ts", "./tools/anti-slop/effect/index.ts"]
 
 [lint.rules]
+# Promote Bun's warnings while retaining its default rule options.
+"bun:test/no-disabled-tests" = "error"
+"bun:test/no-export" = "error"
+"no-case-declarations" = "error"
+"no-cond-assign" = "error"
+"no-constant-condition" = "error"
+"no-control-regex" = "error"
+"no-delete-var" = "error"
+"no-empty" = "error"
+"no-empty-character-class" = "error"
+"no-empty-pattern" = "error"
+"no-empty-static-block" = "error"
+"no-ex-assign" = "error"
+"no-extra-boolean-cast" = "error"
+"no-global-assign" = "error"
+"no-nonoctal-decimal-escape" = "error"
+"no-octal" = "error"
+"no-prototype-builtins" = "error"
+"no-regex-spaces" = "error"
+"no-self-assign" = "error"
+"no-shadow-restricted-names" = "error"
+"no-unassigned-vars" = "error"
+"no-unused-labels" = "error"
+"no-unused-private-class-members" = "error"
+"no-useless-assignment" = "error"
+"no-useless-backreference" = "error"
+"no-useless-catch" = "error"
+"no-useless-escape" = "error"
+"preserve-caught-error" = "error"
+"require-yield" = "error"
+
+# Anti-slop
 "oxc/no-accumulating-spread" = "error"
 "anti-slop/no-array-filter-map" = "error"
 "anti-slop/no-chained-type-assertions" = "error"
@@ -30,3 +65,60 @@ plugins = ["./tools/anti-slop/index.ts", "./tools/anti-slop/effect/index.ts"]
 "anti-slop-effect/no-manual-tagged-construction" = "error"
 "anti-slop-effect/no-service-constructor-imports" = "error"
 "anti-slop-effect/prefer-effect-match" = "error"
+
+[[lint.overrides]]
+files = ["**/*.{js,jsx,cjs,mjs}"]
+
+[lint.overrides.rules]
+"no-redeclare" = "error"
+"no-setter-return" = "error"
+"no-unreachable" = "error"
+"no-unused-vars" = "error"
+"no-with" = "error"
+
+[[lint.overrides]]
+files = ["**/*.{ts,tsx,cts,mts}"]
+
+[lint.overrides.rules]
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
+"@typescript-eslint/no-array-constructor" = "error"
+"@typescript-eslint/no-base-to-string" = "error"
+"@typescript-eslint/no-duplicate-enum-values" = "error"
+"@typescript-eslint/no-duplicate-type-constituents" = "error"
+"@typescript-eslint/no-empty-object-type" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-implied-eval" = "error"
+"@typescript-eslint/no-namespace" = "error"
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-redundant-type-constituents" = "error"
+"@typescript-eslint/no-this-alias" = "error"
+"@typescript-eslint/no-unnecessary-type-assertion" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unsafe-argument" = "error"
+"@typescript-eslint/no-unsafe-assignment" = "error"
+"@typescript-eslint/no-unsafe-call" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-enum-comparison" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unsafe-member-access" = "error"
+"@typescript-eslint/no-unsafe-return" = "error"
+"@typescript-eslint/no-unused-expressions" = "error"
+"@typescript-eslint/no-unused-vars" = "error"
+"@typescript-eslint/no-wrapper-object-types" = "error"
+"@typescript-eslint/prefer-as-const" = "error"
+"@typescript-eslint/prefer-namespace-keyword" = "error"
+"@typescript-eslint/prefer-promise-reject-errors" = "error"
+"@typescript-eslint/require-await" = "error"
+"@typescript-eslint/triple-slash-reference" = "error"
+
+[[lint.overrides]]
+files = ["packages/web/**"]
+
+[lint.overrides.rules]
+"react-hooks/exhaustive-deps" = "error"

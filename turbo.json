@@ -4,6 +4,8 @@
     "test": {
       "cache": false
     },
-    "typecheck": {}
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"]
+    }
   }
 }
