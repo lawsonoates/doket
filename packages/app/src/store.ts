@@ -1,5 +1,15 @@
-import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Predicate,
+  Schedule,
+  Schema,
+} from "effect";
 import type { PlatformError } from "effect/PlatformError";
+import * as Filename from "./filename.ts";
 
 const segment = /^(?!\.{1,2}$)[^/\\\p{Cc}]+$/u;
 
@@ -48,7 +58,8 @@ export class Invalid extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-export type Error = Missing | Exists | Invalid | PlatformError;
+export type Error =
+  Missing | Exists | Invalid | Filename.InvalidFilename | PlatformError;
 
 export interface Directory {
   readonly project: Project;
@@ -63,11 +74,11 @@ export interface Interface {
   readonly add: (input: {
     project: Project;
     source: string;
+    description?: string;
   }) => Effect.Effect<string, Error>;
-  readonly create: (input: {
-    project: Project;
-    name: Name;
-  }) => Effect.Effect<string, Error>;
+  readonly create: (
+    input: { project: Project } & ({ name: Name } | Filename.Input),
+  ) => Effect.Effect<string, Error>;
   readonly home: Effect.Effect<string, Error>;
   readonly projects: Effect.Effect<readonly Directory[], Error>;
   readonly list: (
@@ -135,40 +146,13 @@ export const layer = (root: string) =>
         return dir;
       });
 
-      // Finish staging before creating a project so a failed copy leaves no empty directory.
-      const publish = <E>(
-        project: Project,
-        name: string,
-        write: (file: string) => Effect.Effect<void, E>,
-      ) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* fs.makeDirectory(home, { recursive: true });
-
-            const stage = yield* fs.makeTempDirectoryScoped({
-              directory: yield* base,
-              // A literal backslash is legal on Linux and macOS but cannot be
-              // a Project. Concurrent commands cannot list or write into staging.
-              prefix: ".doket-\\",
-            });
-
-            const copy = path.join(stage, name);
-            yield* write(copy);
-            const file = path.join(yield* directory(project, true), name);
-            // A hard link publishes the complete copy and fails if the name is taken.
-            yield* fs.link(copy, file).pipe(failure(file));
-
-            return file;
-          }),
-        );
-
       const entries = Effect.fnUntraced(function* (
         dir: string,
         type: "Directory" | "File",
       ) {
         const names = yield* fs.readDirectory(dir).pipe(failure(dir));
 
-        return yield* Effect.filter(names.sort(), (name) =>
+        return yield* Effect.filter(names, (name) =>
           fs.lstat(path.join(dir, name)).pipe(
             Effect.map((info) => info.type === type),
             // Entries can disappear between reading the directory and checking their type.
@@ -179,14 +163,113 @@ export const layer = (root: string) =>
         );
       });
 
+      // Lock the scan and link together: writers with different descriptions
+      // would otherwise succeed at linking two different filenames for one number.
+      const numbered = Effect.fnUntraced(function* (
+        project: Project,
+        copy: string,
+        suffix: Filename.Suffix,
+      ) {
+        const key = Bun.hash(project.normalize("NFC").toLowerCase());
+        const lock = path.join(yield* base, `.doket-\\${key}.lock`);
+        const stage = path.dirname(copy);
+
+        const acquire = fs.symlink(stage, lock).pipe(
+          Effect.retry({
+            while: (err) => Predicate.isTagged(err.reason, "AlreadyExists"),
+            schedule: Schedule.spaced("20 millis"),
+            times: 250,
+          }),
+          Effect.catchReasons("PlatformError", {
+            AlreadyExists: () =>
+              Effect.fail(
+                new Invalid({
+                  message: `Project is busy. Check for an active writer or a stale lock: ${lock}`,
+                }),
+              ),
+          }),
+        );
+
+        return yield* Effect.acquireUseRelease(
+          acquire,
+          () =>
+            Effect.gen(function* () {
+              const dir = yield* directory(project, true);
+
+              const name = yield* Filename.next(
+                yield* entries(dir, "File"),
+                suffix,
+              );
+
+              const file = path.join(dir, name);
+              yield* fs.link(copy, file).pipe(failure(file));
+
+              return file;
+            }),
+          () =>
+            Effect.gen(function* () {
+              if ((yield* fs.readLink(lock)) !== stage) {
+                return yield* new Invalid({
+                  message: `Project lock changed: ${lock}`,
+                });
+              }
+
+              yield* fs.remove(lock);
+            }),
+        );
+      });
+
+      // Finish staging before creating a project so a failed copy leaves no empty directory.
+      const publish = <E>(
+        project: Project,
+        name: Name | Filename.Input,
+        write: (file: string) => Effect.Effect<void, E>,
+      ) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const suffix = Predicate.isString(name)
+              ? name
+              : yield* Filename.prepare(name);
+
+            yield* fs.makeDirectory(home, { recursive: true });
+
+            const stage = yield* fs.makeTempDirectoryScoped({
+              directory: yield* base,
+              // A literal backslash is legal on Linux and macOS but cannot be
+              // a Project. Concurrent commands cannot list or write into staging.
+              prefix: ".doket-\\",
+            });
+
+            const copy = path.join(
+              stage,
+              Predicate.isString(suffix) ? suffix : "file",
+            );
+
+            yield* write(copy);
+
+            if (!Predicate.isString(suffix)) {
+              return yield* numbered(project, copy, suffix);
+            }
+
+            const file = path.join(yield* directory(project, true), suffix);
+            // A hard link publishes the complete copy and fails if the name is taken.
+            yield* fs.link(copy, file).pipe(failure(file));
+
+            return file;
+          }),
+        );
+
       const projects = Effect.gen(function* () {
         const dir = yield* base;
         const names = yield* entries(dir, "Directory");
 
-        return names.filter(Schema.is(Project)).map((project) => ({
-          project,
-          path: path.join(dir, project),
-        }));
+        return names
+          .filter(Schema.is(Project))
+          .sort()
+          .map((project) => ({
+            project,
+            path: path.join(dir, project),
+          }));
       }).pipe(
         Effect.catchTag("Missing", () => Effect.succeed([])),
         Effect.withSpan("Store.projects"),
@@ -196,7 +279,7 @@ export const layer = (root: string) =>
         const dir = yield* directory(project);
         const names = yield* entries(dir, "File");
 
-        return names.map((name) => ({
+        return Filename.sort(names).map((name) => ({
           project,
           name,
           path: path.join(dir, name),
@@ -207,13 +290,18 @@ export const layer = (root: string) =>
         add: Effect.fn("Store.add")(function* (input) {
           const source = path.resolve(input.source);
 
-          const name = yield* Schema.decodeEffect(Name)(
-            path.basename(source),
-          ).pipe(
-            Effect.mapError(
-              () => new Invalid({ message: `Invalid filename: ${source}` }),
-            ),
-          );
+          const name =
+            input.description === undefined
+              ? yield* Schema.decodeEffect(Name)(path.basename(source)).pipe(
+                  Effect.mapError(
+                    () =>
+                      new Invalid({ message: `Invalid filename: ${source}` }),
+                  ),
+                )
+              : {
+                  description: input.description,
+                  extension: path.extname(source),
+                };
 
           const info = yield* fs.stat(source).pipe(failure(source));
 
@@ -228,8 +316,10 @@ export const layer = (root: string) =>
           );
         }),
         create: Effect.fn("Store.create")(function* (input) {
-          return yield* publish(input.project, input.name, (copy) =>
-            fs.writeFileString(copy, ""),
+          return yield* publish(
+            input.project,
+            "name" in input ? input.name : input,
+            (copy) => fs.writeFileString(copy, ""),
           );
         }),
         home: base.pipe(Effect.catchTag("Missing", () => Effect.succeed(home))),

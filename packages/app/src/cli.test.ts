@@ -206,6 +206,35 @@ describe("add", () => {
 });
 
 describe("ls and path", () => {
+  check(
+    "sorts numbered files numerically before ordinary filenames",
+    function* () {
+      const dir = join(home, "trip");
+
+      const names = [
+        "002.a.md",
+        "002.b.csv",
+        "999.end.md",
+        "1000.more.md",
+        ".env",
+        "000.zero.md",
+        "003.Not-normalized.md",
+        "README",
+      ];
+
+      yield* fs.makeDirectory(dir, { recursive: true });
+      yield* Effect.forEach(names, (name) =>
+        fs.writeFileString(join(dir, name), ""),
+      );
+      expect(doket("ls", "trip").out.split("\n")).toEqual(
+        names.map((name) => join(dir, name)),
+      );
+      expect(JSON.parse(doket("ls", "trip", "--json").out)).toEqual(
+        names.map((name) => ({ project: "trip", name, path: join(dir, name) })),
+      );
+    },
+  );
+
   check("excludes staging without reserving a project prefix", function* () {
     const stage = join(home, ".doket-\\abcdef");
     yield* fs.makeDirectory(stage, { recursive: true });
