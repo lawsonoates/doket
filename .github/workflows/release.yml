@@ -57,7 +57,8 @@ jobs:
         with:
           bun-version: 1.5.0
 
-      - run: bun install --frozen-lockfile --filter @doket/app
+      # The root tsconfig extends @tsconfig/bun, even on app-only builds.
+      - run: bun install --frozen-lockfile --filter @doket/app --linker hoisted
       - name: Build trimmed AOT binary
         run: bun run build
         working-directory: packages/app
