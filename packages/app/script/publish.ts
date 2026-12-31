@@ -13,6 +13,7 @@ import { packageName, targets } from "./targets.ts";
 const root = resolve(import.meta.dirname, "..");
 const dist = join(root, "dist");
 const { version } = manifest;
+
 // npm rejects the unscoped name doket as too similar to dot.
 const name = "@lawsonoates/doket";
 const stage = process.argv.includes("--stage");
@@ -24,16 +25,20 @@ const published = async (name: string) =>
 const publish = async (dir: string, name: string) => {
   if (await published(name)) {
     console.log(`already published ${name}@${version}`);
+
     return;
   }
+
   // Inherit the terminal so npm can ask for a one-time password.
   const command = stage
     ? ["npm", "stage", "publish", ".", "--access", "public"]
     : ["npm", "publish", "--access", "public"];
+
   const child = Bun.spawn(command, {
     cwd: dir,
     stdio: ["inherit", "inherit", "inherit"],
   });
+
   if ((await child.exited) !== 0) {
     throw new Error(`${command.join(" ")} failed for ${name}@${version}`);
   }
@@ -44,14 +49,13 @@ const publish = async (dir: string, name: string) => {
 for (const target of targets) {
   const name = packageName(target);
   const dir = join(dist, name);
+
   const built = await Bun.file(join(dir, "package.json"))
     .json()
-    .catch(() => undefined);
-  if (
-    built?.name !== name ||
-    built.version !== version ||
-    !(await Bun.file(join(dir, "bin", "doket")).exists())
-  ) {
+    .then((data) => Bun.deepMatch({ name, version }, data))
+    .catch(() => false);
+
+  if (!built || !(await Bun.file(join(dir, "bin", "doket")).exists())) {
     console.error(`Incomplete release: missing ${name}@${version} in dist/`);
     process.exit(1);
   }
@@ -63,15 +67,21 @@ for (const target of targets) {
 }
 
 const wrapper = join(dist, "doket");
+
 await rm(wrapper, { recursive: true, force: true });
+
 await mkdir(join(wrapper, "bin"), { recursive: true });
+
 await cp(join(root, "npm", "doket.js"), join(wrapper, "bin", "doket"));
+
 for (const file of ["README.md", "LICENSE"]) {
   const source = join(root, "..", "..", file);
+
   if (await Bun.file(source).exists()) {
     await cp(source, join(wrapper, file));
   }
 }
+
 await Bun.write(
   join(wrapper, "package.json"),
   `${JSON.stringify(
@@ -93,4 +103,5 @@ await Bun.write(
     2,
   )}\n`,
 );
+
 await publish(wrapper, name);

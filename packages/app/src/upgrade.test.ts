@@ -4,8 +4,15 @@ import manifest from "../package.json";
 import { check, fs, path, temporary } from "../test/fixtures.ts";
 import { upgrade } from "./upgrade.ts";
 
+type Environment = {
+  HOME: string;
+  DOKET_INSTALL?: string;
+  DOKET_NO_SKILL?: string;
+};
+
 const platform = `doket-${process.platform}-${process.arch}`;
 const next = "99.0.0";
+
 const script = `#!/bin/sh
 case "$1" in
   --version) echo "doket v${next}" ;;
@@ -13,17 +20,19 @@ case "$1" in
   *) exit 2 ;;
 esac
 `;
+
 const archive = await new Bun.Archive(
   { doket: script },
   { compress: "gzip" },
 ).bytes();
+
 const digest = `sha256:${Bun.SHA256.hash(archive, "hex")}`;
 const original = "previous executable";
 let home: string;
 let binary: string;
 let calls: string[];
 let logs: string[];
-let env: Record<string, string>;
+let env: Environment;
 
 beforeEach(() =>
   Effect.runPromise(
@@ -45,15 +54,19 @@ afterEach(() =>
 
 const github =
   (tag = `v${next}`, checksum = digest) =>
-  async (url: string) => {
+  (url: string) => {
     calls.push(url);
+
     if (url.endsWith("/latest")) {
-      return Response.json({
-        tag_name: tag,
-        assets: [{ name: `${platform}.tar.gz`, digest: checksum }],
-      });
+      return Promise.resolve(
+        Response.json({
+          tag_name: tag,
+          assets: [{ name: `${platform}.tar.gz`, digest: checksum }],
+        }),
+      );
     }
-    return new Response(archive);
+
+    return Promise.resolve(new Response(archive));
   };
 
 const run = Effect.fnUntraced(function* (
@@ -75,7 +88,7 @@ const run = Effect.fnUntraced(function* (
     ),
     Effect.provideService(Console.Console, {
       ...terminal,
-      log: (message) => logs.push(message),
+      log: (message) => logs.push(String(message)),
     }),
   );
 });
@@ -153,8 +166,11 @@ check(
         Effect.flip,
         Effect.map((err) => err.message),
       );
+
     expect(
-      yield* failure(async () => new Response(null, { status: 503 })),
+      yield* failure(() =>
+        Promise.resolve(new Response(null, { status: 503 })),
+      ),
     ).toContain("503");
     expect(yield* failure(github("v99.0.0-rc.1"))).toContain("Invalid release");
     expect(yield* failure(github(undefined, ""))).toContain("Missing release");
@@ -177,14 +193,18 @@ check(
     yield* fs.makeDirectory(path.dirname(binary), { recursive: true });
     yield* fs.writeFileString(binary, original);
     const npm = path.join(home, "npm");
-    const request = async (url: string) => {
+
+    const request = (url: string) => {
       calls.push(url);
-      return Response.json({ version: next });
+
+      return Promise.resolve(Response.json({ version: next }));
     };
+
     yield* run({ request, npm, check: true });
     expect(calls).toEqual([
       "https://registry.npmjs.org/@lawsonoates%2Fdoket/latest",
     ]);
+
     const fixture = `#!/bin/sh
 set -eu
 base=$(dirname "$0")
@@ -192,10 +212,13 @@ if [ "$1" = root ]; then echo "$base/lib/node_modules"; exit; fi
 [ "$1 $2 $3" = "install --global --prefix" ]
 [ "$4" != "$base" ]
 `;
+
     yield* fs.writeFileString(npm, fixture, { mode: 0o755 });
+
     const local = yield* Effect.flip(
       run({ request, npm, binary: path.join(home, "node_modules", native) }),
     );
+
     expect(local.message).toContain("not a global npm install");
     expect((yield* Effect.flip(run({ request, npm })))._tag).toBe(
       "UpgradeFailed",
@@ -214,6 +237,7 @@ for file in "${native}" "${dir}/bin/doket"; do
 done
 `,
     );
+
     // Simulate losing the staged package after verification, during the swap.
     const swap = yield* Effect.flip(
       run(
@@ -227,6 +251,7 @@ done
         },
       ),
     );
+
     expect(swap._tag).toBe("PlatformError");
     expect(yield* fs.readFileString(binary)).toBe(original);
     expect(yield* fs.readDirectory(path.join(root, "@lawsonoates"))).toEqual([

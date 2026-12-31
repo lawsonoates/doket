@@ -5,8 +5,10 @@ import { check, fs, path, temporary } from "../test/fixtures.ts";
 
 const { join } = path;
 const main = join(import.meta.dir, "main.ts");
+
 const binary =
   process.env.DOKET_BIN_PATH && path.resolve(process.env.DOKET_BIN_PATH);
+
 const command = binary ? [binary] : [process.execPath, main];
 
 let root: string;
@@ -21,6 +23,7 @@ const run = (args: string[], claude?: string) => {
       ISSUE_HOME: home,
     },
   });
+
   return {
     code: result.exitCode,
     err: result.stderr.toString().trim(),
@@ -33,16 +36,18 @@ const doket = (...args: string[]) => run(args);
 const source = Effect.fnUntraced(function* (name: string, content: string) {
   const file = join(root, name);
   yield* fs.writeFileString(file, content);
+
   return file;
 });
 
 const add = Effect.fnUntraced(function* (
   issue: string,
   name: string,
-  content = "",
+  content: string = "",
 ) {
   const result = doket("add", issue, yield* source(name, content));
   expect(result.err).toBe("");
+
   return result.out;
 });
 
@@ -122,11 +127,13 @@ describe("add", () => {
 
   check("refuses a name that is taken and keeps the original", function* () {
     yield* add("ENG-1", "repro.log", "first");
+
     const { code, err } = doket(
       "add",
       "ENG-1",
       yield* source("repro.log", "second"),
     );
+
     expect(code).toBe(1);
     expect(err).toContain("Already exists");
     expect(yield* fs.readFileString(join(home, "ENG-1", "repro.log"))).toBe(
@@ -160,6 +167,7 @@ describe("add", () => {
 
   test("exactly one of several parallel adds wins", async () => {
     const from = await Effect.runPromise(source("race.txt", "race"));
+
     const runs = Array.from({ length: 8 }, () =>
       Bun.spawn([...command, "add", "ENG-1", from], {
         env: { ...process.env, HOME: root, ISSUE_HOME: home },
@@ -167,6 +175,7 @@ describe("add", () => {
         stdout: "ignore",
       }),
     );
+
     const codes = await Promise.all(runs.map((run) => run.exited));
     expect(codes.filter((code) => code === 0)).toHaveLength(1);
     expect(await Effect.runPromise(leftovers)).toEqual([]);
@@ -229,6 +238,7 @@ describe("ls and path", () => {
       Bun.spawnSync([...command, "path"], {
         env: { ...process.env, HOME: root, ISSUE_HOME: value },
       });
+
     const blank = path("   ");
     expect(blank.exitCode).toBe(1);
     expect(blank.stdout.toString()).toBe("");
@@ -258,6 +268,7 @@ describe("the recipes in --help", () => {
   const run = Effect.fnUntraced(function* (recipe: string | undefined) {
     const bin = join(root, "bin");
     yield* fs.makeDirectory(bin, { recursive: true });
+
     if (binary) {
       yield* fs.symlink(binary, join(bin, "doket"));
     } else {
@@ -267,6 +278,7 @@ describe("the recipes in --help", () => {
         { mode: 0o755 },
       );
     }
+
     const result = Bun.spawnSync(["sh", "-c", recipe ?? "false"], {
       env: {
         ...process.env,
@@ -275,6 +287,7 @@ describe("the recipes in --help", () => {
         PATH: `${bin}:${process.env.PATH}`,
       },
     });
+
     return result.stdout.toString();
   });
 

@@ -12,17 +12,22 @@ const root = resolve(import.meta.dirname, "..");
 const bench = process.argv.includes("--bench");
 const bytecode = process.argv.includes("--bytecode");
 const aot = !bytecode && !process.argv.includes("--no-aot");
+
 const trim = aot
   ? !process.argv.includes("--no-trim")
   : process.argv.includes("--trim");
+
 if (bytecode && process.argv.includes("--aot")) {
   console.error("Choose either --aot or --bytecode. Both support --trim.");
   process.exit(1);
 }
+
 const variant = [aot ? "aot" : bytecode ? "bytecode" : "jit", trim && "trim"]
   .filter(Boolean)
   .join("-");
+
 const dist = join(root, bench ? `out/${variant}` : "dist");
+
 const single =
   aot || bench || bytecode || trim || process.argv.includes("--single");
 
@@ -32,6 +37,7 @@ const selected = single
         target.os === process.platform && target.arch === process.arch,
     )
   : targets;
+
 if (selected.length === 0) {
   throw new Error(`No target for ${process.platform}-${process.arch}`);
 }
@@ -61,15 +67,18 @@ for (const target of selected) {
       autoloadDotenv: false,
     },
   });
+
   if (!result.success) {
     throw new AggregateError(result.logs, `Build failed for ${name}`);
   }
 
   if (target.os === process.platform && target.arch === process.arch) {
     const version = (await $`${binary} --version`.text()).trim();
+
     if (version !== `doket v${manifest.version}`) {
       throw new Error(`Smoke test failed for ${name}: ${version}`);
     }
+
     console.log(`smoke test passed: ${version}`);
   }
 

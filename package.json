@@ -18,6 +18,7 @@
   "devDependencies": {
     "@alchemy.run/frontend-frameworks": "^2.0.0-beta.87",
     "@effect/tsgo": "0.81.1",
+    "@oxlint/plugins": "1.78.0",
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "bun": "1.5.0",

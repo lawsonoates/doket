@@ -8,7 +8,9 @@ const issue = Argument.String("issue").pipe(
   Argument.map((value) => value.toUpperCase()),
   Argument.withSchema(Issue),
 );
+
 const name = Argument.String("name").pipe(Argument.withSchema(Name));
+
 const json = Flag.Boolean("json").pipe(
   Flag.withDefault(false),
   Flag.withDescription("Print a JSON array"),
@@ -54,14 +56,17 @@ const list = Command.make(
   (input) =>
     Effect.gen(function* () {
       const store = yield* Store;
+
       if (Option.isSome(input.issue)) {
         yield* print(
           yield* store.list(input.issue.value),
           input.json,
           (file) => file.path,
         );
+
         return;
       }
+
       yield* print(yield* store.issues, input.json, (dir) => dir.issue);
     }),
 ).pipe(

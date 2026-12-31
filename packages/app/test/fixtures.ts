@@ -10,6 +10,7 @@ export const check = (
 export const fs = Effect.runSync(
   FileSystem.FileSystem.pipe(Effect.provide(BunFileSystem.layer)),
 );
+
 export const path = Effect.runSync(
   Path.Path.pipe(Effect.provide(BunPath.layer)),
 );

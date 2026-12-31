@@ -9,6 +9,7 @@ import {
   Layer,
   Option,
   Path,
+  Predicate,
 } from "effect";
 import { CliError, Command } from "effect/cli";
 import manifest from "../package.json";
@@ -19,8 +20,10 @@ const storage = Layer.unwrap(
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const root = yield* Config.option(Config.String("ISSUE_HOME"));
+
     if (Option.isSome(root)) return layer(root.value);
     const home = yield* Config.NonEmptyString("HOME");
+
     return layer(path.join(home, "Documents", "issue-files"));
   }),
 );
@@ -59,13 +62,16 @@ Effect.gen(function* () {
   Effect.catchCause((cause) => {
     process.exitCode = Cause.hasInterruptsOnly(cause) ? 130 : 1;
     const err = Cause.findErrorOption(cause);
+
     if (
       Option.isSome(err) &&
       CliError.isCliError(err.value) &&
-      (err.value._tag === "ShowHelp" || err.value._tag === "UserError")
+      (Predicate.isTagged(err.value, "ShowHelp") ||
+        Predicate.isTagged(err.value, "UserError"))
     ) {
       return Effect.void;
     }
+
     return Console.error(
       Option.isSome(err) ? `doket: ${err.value.message}` : Cause.pretty(cause),
     );

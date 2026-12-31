@@ -16,7 +16,9 @@ const FH = 112;
 const FY = 440;
 
 type Mode = "mess" | "sort" | "sorted" | "reset";
+
 type Point = { x: number; y: number };
+
 type Pose = Point & { r: number; s: number; z: number; l: number };
 
 const issues = [
@@ -24,17 +26,18 @@ const issues = [
   { id: "ENG-157", title: "Dark mode tokens", x: 440 },
   { id: "DES-31", title: "Onboarding flow", x: 680 },
 ] as const;
+
 const [checkout, theme, onboard] = issues;
 
-const tints: Record<string, string> = {
-  css: "#7cc8f0",
-  json: "#c9a86a",
-  log: "#a29f96",
-  md: "#8299ff",
-  patch: "#3ccf8e",
-  png: "#f2a5c0",
-  txt: "#ede3c8",
-};
+const tints = new Map([
+  ["css", "#7cc8f0"],
+  ["json", "#c9a86a"],
+  ["log", "#a29f96"],
+  ["md", "#8299ff"],
+  ["patch", "#3ccf8e"],
+  ["png", "#f2a5c0"],
+  ["txt", "#ede3c8"],
+]);
 
 // Hand-placed so the mess looks the same on the server and the client.
 const loose = [
@@ -54,10 +57,11 @@ const files = loose.map((f, i) => {
   const peers = loose.filter((g) => g.issue === f.issue);
   const off = peers.indexOf(f) - (peers.length - 1) / 2;
   const ext = f.name.split(".").pop() ?? "";
+
   return {
     ...f,
     ext,
-    tint: tints[ext] ?? "#a29f96",
+    tint: tints.get(ext) ?? "#a29f96",
     k: issues.indexOf(f.issue),
     slot: { x: f.issue.x + off * 30, y: FY - 26, r: off * 6 },
     cloud: { x: 60 + f.x * 0.86, y: 84 + (f.y - 70) * 0.42, r: f.r * 0.4 },
@@ -65,12 +69,14 @@ const files = loose.map((f, i) => {
     bars: [92, 64 + ((i * 17) % 30), 80, 40 + ((i * 11) % 40)],
   };
 });
+
 type File = (typeof files)[number];
 
 const folders = issues.map((issue) => ({
   ...issue,
   mine: files.flatMap((f, i) => (f.issue === issue ? [i] : [])),
 }));
+
 type Folder = (typeof folders)[number];
 
 const sparks = files.flatMap((f, i) =>
@@ -97,12 +103,16 @@ const inout = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 const back = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
 const shrink = (t: number) => 2.70158 * t ** 3 - 1.70158 * t ** 2;
 const hump = (t: number) => (t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0);
+
 const wobble = (ms: number) =>
   ms > 0 ? Math.exp(-ms / 160) * Math.sin(ms / 38) : 0;
+
 const spring = (ms: number) =>
   ms > 0 ? 1 - Math.exp(-ms / 130) * Math.cos(ms / 72) : 0;
+
 const wave = (k: number, t: number) =>
   hump((t - last - 750 - k * 90) / 380) * 16;
+
 // Once everything is filed, the tidy row of folders drifts up to the middle of the stage.
 const UP = 130;
 const rise = (t: number) => out(clamp((t - last - 200) / 650)) * UP;
@@ -111,6 +121,7 @@ const rise = (t: number) => out(clamp((t - last - 200) / 650)) * UP;
 const arc = (a: Point, b: Point, lift: number, t: number) => {
   const c = { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - lift };
   const u = 1 - t;
+
   return {
     x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
     y: u * u * a.y + 2 * u * t * c.y + t * t * b.y,
@@ -124,6 +135,7 @@ function sorting(f: File, i: number, t: number): Pose {
   // Startle, then gather near the top to make room for the folders.
   const hop = hump((t - i * 25) / 300);
   const g = back(clamp((t - 150 - i * 20) / 600));
+
   const rest = {
     x: mix(f.x, f.cloud.x, g),
     y: mix(f.y, f.cloud.y, g) - hop * 22,
@@ -132,12 +144,15 @@ function sorting(f: File, i: number, t: number): Pose {
     z: 30 + i,
     l: hop * 0.6,
   };
+
   const u = clamp((t - fly(i)) / 760);
+
   if (u === 0) return rest;
   const pick = out(clamp(u / 0.14));
   const travel = inout(clamp((u - 0.1) / 0.68));
   const drop = clamp((u - 0.78) / 0.22);
   const at = arc(rest, { x: f.slot.x, y: f.slot.y - 90 }, 150, travel);
+
   return {
     x: at.x,
     y: mix(at.y, f.slot.y, drop * drop) - wave(f.k, t) - rise(t),
@@ -156,6 +171,7 @@ function resetting(f: File, i: number, t: number): Pose {
   const travel = out(u);
   const from = { x: f.slot.x, y: f.slot.y - UP };
   const at = arc(from, f, 160, travel);
+
   return {
     x: at.x,
     y: at.y,
@@ -170,16 +186,21 @@ function resetting(f: File, i: number, t: number): Pose {
 
 function pose(f: File, i: number, mode: Mode, t: number): Pose {
   if (mode === "sort") return sorting(f, i, t);
+
   if (mode === "reset") return resetting(f, i, t);
+
   if (mode === "sorted")
     return { ...f.slot, y: f.slot.y - UP, s: 0.6, z: 15, l: 0 };
+
   return { x: f.x, y: f.y, r: f.r, s: 1, z: 30 + i, l: 0 };
 }
 
 function shelf(f: Folder, k: number, mode: Mode, t: number) {
   if (mode === "mess") return { s: 0, open: 0, gulp: 0, y: 0, count: 0 };
+
   if (mode === "sorted")
     return { s: 1, open: 0, gulp: 0, y: UP, count: f.mine.length };
+
   if (mode === "sort")
     return {
       s: spring(t - 500 - k * 140),
@@ -188,6 +209,7 @@ function shelf(f: Folder, k: number, mode: Mode, t: number) {
         0,
         ...f.mine.map((i) => {
           const ms = t - land(i);
+
           return clamp((ms + 330) / 200) * clamp((140 - ms) / 180);
         }),
       ),
@@ -195,6 +217,7 @@ function shelf(f: Folder, k: number, mode: Mode, t: number) {
       y: wave(k, t) + rise(t),
       count: f.mine.filter((i) => t >= land(i)).length,
     };
+
   return {
     s: 1 - shrink(clamp((t - 1000 - k * 70) / 360)),
     open: clamp(t / 180) * clamp((1000 - t) / 200),
@@ -206,7 +229,9 @@ function shelf(f: Folder, k: number, mode: Mode, t: number) {
 
 function tally(mode: Mode, t: number) {
   if (mode === "sort") return files.filter((_, i) => t >= land(i)).length;
+
   if (mode === "reset") return files.filter((_, i) => t < leave(i)).length;
+
   return mode === "sorted" ? files.length : 0;
 }
 
@@ -230,12 +255,12 @@ function blip(ctx: AudioContext, step: number, down: boolean) {
 
 // Unlock Web Audio inside a tap gesture so iOS Safari plays even with the silent switch on.
 function prime(ref: { current: AudioContext | null }) {
-  const Ctx =
-    window.AudioContext ??
-    (window as Window & { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
+  const legacy: Window & { webkitAudioContext?: typeof AudioContext } = window;
+  const Ctx = window.AudioContext ?? legacy.webkitAudioContext;
+
   if (!Ctx) return;
-  const nav = navigator as Navigator & { audioSession?: { type: string } };
+  const nav: Navigator & { audioSession?: { type: string } } = navigator;
+
   if (nav.audioSession) {
     try {
       nav.audioSession.type = "playback";
@@ -243,10 +268,12 @@ function prime(ref: { current: AudioContext | null }) {
       // Ignore unsupported or restricted audioSession changes.
     }
   }
+
   const ctx =
     !ref.current || ref.current.state === "closed"
       ? (ref.current = new Ctx())
       : ref.current;
+
   if (ctx.state !== "running") void ctx.resume();
   const src = ctx.createBufferSource();
   src.buffer = ctx.createBuffer(1, 1, 22050);
@@ -273,20 +300,25 @@ export function Sorter({ children }: { children?: ReactNode }) {
     quiet.current = localStorage.getItem(key) === "1";
     setMuted(quiet.current);
     const el = room.current;
+
     if (!el) return;
+
     const obs = new ResizeObserver(([entry]) => {
       if (entry)
         setScale(
           Math.min(entry.contentRect.width / W, entry.contentRect.height / H),
         );
     });
+
     obs.observe(el);
+
     return () => obs.disconnect();
   }, []);
 
   useEffect(() => {
     const root = stage.current;
     const box = outer.current;
+
     if (!root || !box) return;
     const cards = [...root.querySelectorAll<HTMLElement>("[data-file]")];
     const backs = [...root.querySelectorAll<HTMLElement>("[data-back]")];
@@ -305,14 +337,17 @@ export function Sorter({ children }: { children?: ReactNode }) {
       raf = seen ? requestAnimationFrame(frame) : 0;
       const state = run.current;
       const t = now - state.at;
+
       if (state.mode === "sort" && t >= end.sort) {
         state.mode = "sorted";
         setPhase("sorted");
       }
+
       if (state.mode === "reset" && t >= end.reset) {
         state.mode = "mess";
         setPhase("mess");
       }
+
       const mode = state.mode;
       const sec = now / 1000;
       const p = point.current;
@@ -321,6 +356,7 @@ export function Sorter({ children }: { children?: ReactNode }) {
       files.forEach((f, i) => {
         const el = cards[i];
         const n = nudges[i];
+
         if (!el || !n) return;
         const b = pose(f, i, mode, t);
         // Loose files shy away from the cursor.
@@ -350,15 +386,19 @@ export function Sorter({ children }: { children?: ReactNode }) {
         const hide = s.s < 0.01 ? "0" : "1";
         const rear = backs[k];
         const lid = fronts[k];
+
         if (rear) {
           rear.style.transform = `translate3d(${f.x - 90}px, ${FY - 65 - s.y}px, 0) scale(${sx}, ${sy})`;
           rear.style.opacity = hide;
         }
+
         if (lid) {
           lid.style.transform = `translate3d(${f.x - 93}px, ${FY - 35 - s.y}px, 0) scale(${sx}, ${sy}) perspective(600px) rotateX(${-s.open * 40}deg)`;
           lid.style.opacity = hide;
         }
+
         const label = counts[k];
+
         if (label && shown[k] !== s.count) {
           shown[k] = s.count;
           label.textContent = `${s.count} ${s.count === 1 ? "file" : "files"}`;
@@ -367,12 +407,16 @@ export function Sorter({ children }: { children?: ReactNode }) {
 
       dots.forEach((el, d) => {
         const s = sparks[d];
+
         if (!s) return;
         const dt = mode === "sort" ? (t - land(s.i)) / 1000 : -1;
+
         if (dt <= 0 || dt >= 0.6) {
           el.style.opacity = "0";
+
           return;
         }
+
         const x = s.x + Math.cos(s.a) * s.v * dt;
         const y = FY - 40 - rise(t) + Math.sin(s.a) * s.v * dt + 450 * dt * dt;
         el.style.transform = `translate3d(${x - 3}px, ${y - 3}px, 0) scale(${1 - dt})`;
@@ -380,23 +424,30 @@ export function Sorter({ children }: { children?: ReactNode }) {
       });
 
       const n = tally(mode, t);
+
       if (n !== tallied) {
         const ctx = audio.current;
+
         if (ctx && !quiet.current && !reduced.matches) {
           if (mode === "sort" && n > tallied)
             blip(ctx, notes[n - 1] ?? 0, false);
+
           if (mode === "reset" && n < tallied) blip(ctx, notes[n] ?? 0, true);
         }
+
         tallied = n;
       }
     };
 
     const obs = new IntersectionObserver(([entry]) => {
       seen = entry?.isIntersecting ?? false;
+
       if (seen && !raf) raf = requestAnimationFrame(frame);
     });
+
     obs.observe(box);
     raf = requestAnimationFrame(frame);
+
     return () => {
       obs.disconnect();
       cancelAnimationFrame(raf);
@@ -405,8 +456,10 @@ export function Sorter({ children }: { children?: ReactNode }) {
 
   const go = () => {
     const mode = run.current.mode;
+
     if (mode === "sort" || mode === "reset") return;
     const next = mode === "mess" ? "sort" : "reset";
+
     if (!quiet.current) prime(audio);
     const skip = matchMedia("(prefers-reduced-motion: reduce)").matches;
     run.current = {
@@ -421,6 +474,7 @@ export function Sorter({ children }: { children?: ReactNode }) {
     quiet.current = next;
     setMuted(next);
     localStorage.setItem(key, next ? "1" : "0");
+
     if (!next) prime(audio);
   };
 

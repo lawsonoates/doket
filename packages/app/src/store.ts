@@ -6,6 +6,7 @@ export const Issue = Schema.String.check(
     message: "Use a Linear issue ID such as ENG-123",
   }),
 ).pipe(Schema.brand("Issue"));
+
 export type Issue = typeof Issue.Type;
 
 export const Name = Schema.String.check(
@@ -13,6 +14,7 @@ export const Name = Schema.String.check(
     message: "Use a filename without directories or control characters",
   }),
 ).pipe(Schema.brand("Name"));
+
 export type Name = typeof Name.Type;
 
 export class Missing extends Schema.TaggedError<
@@ -93,9 +95,11 @@ export const layer = (root: string) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       if (root.trim().length === 0) {
         return yield* new Invalid({ message: "ISSUE_HOME must not be empty" });
       }
+
       const home = path.resolve(root);
 
       const directory = Effect.fn("Store.directory")(function* (
@@ -105,18 +109,23 @@ export const layer = (root: string) =>
         if (create) {
           yield* fs.makeDirectory(home, { recursive: true });
         }
+
         const base = yield* fs.realPath(home).pipe(failure(home));
         const dir = path.join(base, issue);
+
         if (create) {
           yield* fs.makeDirectory(dir, { recursive: true });
         }
+
         const real = yield* fs.realPath(dir).pipe(failure(dir));
         const info = yield* fs.stat(real);
+
         if (real !== dir || info.type !== "Directory") {
           return yield* new Invalid({
             message: `Expected an ordinary issue directory: ${dir}`,
           });
         }
+
         return dir;
       });
 
@@ -129,21 +138,25 @@ export const layer = (root: string) =>
         Effect.scoped(
           Effect.gen(function* () {
             yield* fs.makeDirectory(home, { recursive: true });
+
             const stage = yield* fs.makeTempDirectoryScoped({
               directory: yield* fs.realPath(home),
               prefix: ".doket-",
             });
+
             const copy = path.join(stage, name);
             yield* write(copy);
             const file = path.join(yield* directory(issue, true), name);
             // A hard link publishes the complete copy and fails if the name is taken.
             yield* fs.link(copy, file).pipe(failure(file));
+
             return file;
           }),
         );
 
       const issues = Effect.gen(function* () {
         const names = yield* fs.readDirectory(home).pipe(failure(home));
+
         return (yield* Effect.forEach(
           names.filter(Schema.is(Issue)).sort(),
           (issue) =>
@@ -163,14 +176,18 @@ export const layer = (root: string) =>
       const list = Effect.fn("Store.list")(function* (issue: Issue) {
         const dir = yield* directory(issue);
         const names = yield* fs.readDirectory(dir);
+
         return (yield* Effect.forEach(names.sort(), (name) =>
           Effect.gen(function* () {
             const file = path.join(dir, name);
             const real = yield* fs.realPath(file).pipe(failure(file));
+
             if (real !== file) {
               return [];
             }
+
             const info = yield* fs.stat(file).pipe(failure(file));
+
             return info.type === "File" ? [{ issue, name, path: file }] : [];
           }).pipe(Effect.catchTag("Missing", () => Effect.succeed([]))),
         )).flat();
@@ -179,6 +196,7 @@ export const layer = (root: string) =>
       return Service.of({
         add: Effect.fn("Store.add")(function* (input) {
           const source = path.resolve(input.source);
+
           const name = yield* Schema.decodeEffect(Name)(
             path.basename(source),
           ).pipe(
@@ -186,12 +204,15 @@ export const layer = (root: string) =>
               () => new Invalid({ message: `Invalid filename: ${source}` }),
             ),
           );
+
           const info = yield* fs.stat(source).pipe(failure(source));
+
           if (info.type !== "File") {
             return yield* new Invalid({
               message: `Expected a file: ${source}`,
             });
           }
+
           return yield* publish(input.issue, name, (copy) =>
             fs.copyFile(source, copy),
           );
@@ -211,17 +232,21 @@ export const layer = (root: string) =>
         list,
         path: Effect.fn("Store.path")(function* (input) {
           const dir = yield* directory(input.issue);
+
           if (input.name === undefined) {
             return dir;
           }
+
           const file = path.join(dir, input.name);
           const real = yield* fs.realPath(file).pipe(failure(file));
           const info = yield* fs.stat(file);
+
           if (real !== file || info.type !== "File") {
             return yield* new Invalid({
               message: `Expected an ordinary file: ${file}`,
             });
           }
+
           return file;
         }),
       });
