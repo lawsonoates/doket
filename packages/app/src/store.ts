@@ -47,7 +47,7 @@ export class Exists extends Schema.TaggedError<
   path: Schema.String,
 }) {
   override get message() {
-    return `Already exists: ${this.path}. Choose another filename.`;
+    return `Already exists: ${this.path}. Choose another description.`;
   }
 }
 
@@ -70,15 +70,15 @@ export interface Artifact extends Directory {
   readonly name: string;
 }
 
+interface Write extends Filename.Input {
+  readonly project: Project;
+}
+
 export interface Interface {
-  readonly add: (input: {
-    project: Project;
-    source: string;
-    description?: string;
-  }) => Effect.Effect<string, Error>;
-  readonly create: (
-    input: { project: Project } & ({ name: Name } | Filename.Input),
+  readonly add: (
+    input: Write & { readonly source: string },
   ) => Effect.Effect<string, Error>;
+  readonly create: (input: Write) => Effect.Effect<string, Error>;
   readonly home: Effect.Effect<string, Error>;
   readonly projects: Effect.Effect<readonly Directory[], Error>;
   readonly list: (
@@ -202,6 +202,7 @@ export const layer = (root: string) =>
               );
 
               const file = path.join(dir, name);
+              // Publish the complete copy atomically, refusing any existing entry.
               yield* fs.link(copy, file).pipe(failure(file));
 
               return file;
@@ -220,44 +221,25 @@ export const layer = (root: string) =>
       });
 
       // Finish staging before creating a project so a failed copy leaves no empty directory.
-      const publish = <E>(
-        project: Project,
-        name: Name | Filename.Input,
-        write: (file: string) => Effect.Effect<void, E>,
-      ) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            const suffix = Predicate.isString(name)
-              ? name
-              : yield* Filename.prepare(name);
+      const publish = Effect.fnUntraced(function* (
+        input: Write,
+        write: (file: string) => Effect.Effect<void, PlatformError>,
+      ) {
+        const suffix = yield* Filename.prepare(input);
+        yield* fs.makeDirectory(home, { recursive: true });
 
-            yield* fs.makeDirectory(home, { recursive: true });
+        const stage = yield* fs.makeTempDirectoryScoped({
+          directory: yield* base,
+          // A literal backslash is legal on Linux and macOS but cannot be
+          // a Project. Concurrent commands cannot list or write into staging.
+          prefix: ".doket-\\",
+        });
 
-            const stage = yield* fs.makeTempDirectoryScoped({
-              directory: yield* base,
-              // A literal backslash is legal on Linux and macOS but cannot be
-              // a Project. Concurrent commands cannot list or write into staging.
-              prefix: ".doket-\\",
-            });
+        const copy = path.join(stage, "file");
+        yield* write(copy);
 
-            const copy = path.join(
-              stage,
-              Predicate.isString(suffix) ? suffix : "file",
-            );
-
-            yield* write(copy);
-
-            if (!Predicate.isString(suffix)) {
-              return yield* numbered(project, copy, suffix);
-            }
-
-            const file = path.join(yield* directory(project, true), suffix);
-            // A hard link publishes the complete copy and fails if the name is taken.
-            yield* fs.link(copy, file).pipe(failure(file));
-
-            return file;
-          }),
-        );
+        return yield* numbered(input.project, copy, suffix);
+      }, Effect.scoped);
 
       const projects = Effect.gen(function* () {
         const dir = yield* base;
@@ -290,19 +272,6 @@ export const layer = (root: string) =>
         add: Effect.fn("Store.add")(function* (input) {
           const source = path.resolve(input.source);
 
-          const name =
-            input.description === undefined
-              ? yield* Schema.decodeEffect(Name)(path.basename(source)).pipe(
-                  Effect.mapError(
-                    () =>
-                      new Invalid({ message: `Invalid filename: ${source}` }),
-                  ),
-                )
-              : {
-                  description: input.description,
-                  extension: path.extname(source),
-                };
-
           const info = yield* fs.stat(source).pipe(failure(source));
 
           if (info.type !== "File") {
@@ -311,16 +280,28 @@ export const layer = (root: string) =>
             });
           }
 
-          return yield* publish(input.project, name, (copy) =>
-            fs.copyFile(source, copy),
+          const ext = path.extname(source);
+
+          if (ext.length > 1 && input.extension !== undefined) {
+            return yield* new Invalid({
+              message: `The source already has the extension ${ext}. Omit --ext.`,
+            });
+          }
+
+          if (ext.length <= 1 && input.extension === undefined) {
+            return yield* new Invalid({
+              message:
+                "The source has no extension. Specify its format with --ext.",
+            });
+          }
+
+          return yield* publish(
+            { ...input, extension: input.extension ?? ext },
+            (copy) => fs.copyFile(source, copy),
           );
         }),
         create: Effect.fn("Store.create")(function* (input) {
-          return yield* publish(
-            input.project,
-            "name" in input ? input.name : input,
-            (copy) => fs.writeFileString(copy, ""),
-          );
+          return yield* publish(input, (copy) => fs.writeFileString(copy, ""));
         }),
         home: base.pipe(Effect.catchTag("Missing", () => Effect.succeed(home))),
         projects,

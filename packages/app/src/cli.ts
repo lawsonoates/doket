@@ -8,6 +8,17 @@ const project = Argument.String("project").pipe(Argument.withSchema(Project));
 
 const name = Argument.String("name").pipe(Argument.withSchema(Name));
 
+const description = Argument.String("description").pipe(
+  Argument.withDescription(
+    "Describe the file in one quoted phrase. Aim for 6–16 words; Doket adds the number and extension.",
+  ),
+);
+
+const extension = Flag.String("ext").pipe(
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
 const json = Flag.Boolean("json").pipe(
   Flag.withDefault(false),
   Flag.withDescription("Print a JSON array"),
@@ -24,27 +35,63 @@ const print = <A>(
         structured ? JSON.stringify(items) : items.map(line).join("\n"),
       );
 
-const create = Command.make("new", { project, name }, (input) =>
-  Effect.gen(function* () {
-    const store = yield* Store;
-    yield* Console.log(yield* store.create(input));
-  }),
+const create = Command.make(
+  "new",
+  {
+    project,
+    description,
+    extension: extension.pipe(
+      Flag.withDescription("File extension (default: md)"),
+    ),
+  },
+  (input) =>
+    Effect.gen(function* () {
+      const store = yield* Store;
+      yield* Console.log(yield* store.create(input));
+    }),
 ).pipe(
-  Command.withDescription("Create an empty file and print its absolute path"),
+  Command.withDescription(
+    "Create an empty numbered file and print its absolute path",
+  ),
+  Command.withExamples([
+    {
+      command: 'doket new japan-trip "Why we chose Kyoto over Osaka"',
+      description: "Start a Markdown note",
+    },
+    {
+      command:
+        'doket new japan-trip "Flight prices for the first week of April" --ext csv',
+      description: "Create an empty CSV file",
+    },
+  ]),
 );
 
 const add = Command.make(
   "add",
-  { project, source: Argument.String("source") },
+  {
+    project,
+    source: Argument.String("source").pipe(
+      Argument.withDescription("File to copy, keeping its extension"),
+    ),
+    description,
+    extension: extension.pipe(
+      Flag.withDescription("Supply an extension only when the source has none"),
+    ),
+  },
   (input) =>
     Effect.gen(function* () {
       const store = yield* Store;
       yield* Console.log(yield* store.add(input));
     }),
 ).pipe(
-  Command.withDescription(
-    "Copy a file into a project and print its absolute path",
-  ),
+  Command.withDescription("Create a numbered copy and print its absolute path"),
+  Command.withExamples([
+    {
+      command:
+        'doket add japan-trip itinerary.pdf "Train connections from Tokyo to Kyoto in April"',
+      description: "Copy the PDF and leave the original in place",
+    },
+  ]),
 );
 
 const list = Command.make(
