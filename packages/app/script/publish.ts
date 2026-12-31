@@ -72,7 +72,12 @@ await rm(wrapper, { recursive: true, force: true });
 
 await mkdir(join(wrapper, "bin"), { recursive: true });
 
-await cp(join(root, "npm", "doket.js"), join(wrapper, "bin", "doket"));
+await cp(join(root, "npm", "placeholder.sh"), join(wrapper, "bin", "doket"));
+
+await cp(
+  join(root, "npm", "postinstall.cjs"),
+  join(wrapper, "postinstall.cjs"),
+);
 
 for (const file of ["README.md", "LICENSE"]) {
   const source = join(root, "..", "..", file);
@@ -93,6 +98,7 @@ await Bun.write(
       repository: manifest.repository,
       homepage: manifest.homepage,
       bin: { doket: "bin/doket" },
+      scripts: { postinstall: "node ./postinstall.cjs" },
       os: [...new Set(targets.map((target) => target.os))],
       cpu: [...new Set(targets.map((target) => target.arch))],
       optionalDependencies: Object.fromEntries(

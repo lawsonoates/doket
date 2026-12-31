@@ -57,7 +57,6 @@ const run = (cmd: string[]) =>
         stdout: "pipe",
         stderr: "inherit",
         timeout: 120_000,
-        env: { ...process.env, DOKET_BIN_PATH: undefined },
       });
 
       const [code, out] = await Promise.all([
@@ -93,10 +92,11 @@ const upgradeNpm = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const root = yield* fs.realPath(yield* run([npm, "root", "--global"]));
   const dir = path.join(root, pkg);
-  const native = path.join("node_modules", platform, "bin", "doket");
+  const entry = path.join("bin", "doket");
+  const native = path.join("node_modules", platform, entry);
 
   if (
-    binary !== path.join(dir, native) ||
+    (binary !== path.join(dir, entry) && binary !== path.join(dir, native)) ||
     (yield* fs.lstat(dir)).type !== "Directory"
   ) {
     return yield* fail(
@@ -122,9 +122,18 @@ const upgradeNpm = Effect.fnUntraced(function* (
     "--registry=https://registry.npmjs.org",
     `${pkg}@${next}`,
   ]);
+
+  // npm skipped lifecycle scripts. Promote the verified binary ourselves.
   const copy = path.join(stage, "lib", "node_modules", pkg);
-  yield* verify(path.join(copy, native), next);
-  yield* verify(path.join(copy, "bin", "doket"), next);
+  const source = path.join(copy, native);
+  const target = path.join(copy, entry);
+  yield* verify(source, next);
+  yield* fs.remove(target);
+  yield* fs
+    .link(source, target)
+    .pipe(Effect.catch(() => fs.copyFile(source, target)));
+  yield* verify(target, next);
+
   // Keep the previous package outside automatic cleanup until the swap succeeds.
   const backup = `${stage}.previous`;
 

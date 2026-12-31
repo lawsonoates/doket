@@ -8,6 +8,11 @@ curl -fsSL https://doket.dev/install | bash
 npm install -g @lawsonoates/doket
 ```
 
+The npm package requires install scripts and optional dependencies. Its
+`postinstall` script verifies and installs the native executable so `doket`
+starts directly. If you installed with `--ignore-scripts`, reinstall with
+scripts enabled or use the standalone installer above.
+
 ## Upgrading
 
 ```bash

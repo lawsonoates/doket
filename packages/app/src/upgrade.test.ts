@@ -211,6 +211,7 @@ base=$(dirname "$0")
 if [ "$1" = root ]; then echo "$base/lib/node_modules"; exit; fi
 [ "$1 $2 $3" = "install --global --prefix" ]
 [ "$4" != "$base" ]
+[ "$5" = "--ignore-scripts" ]
 `;
 
     yield* fs.writeFileString(npm, fixture, { mode: 0o755 });
@@ -230,11 +231,10 @@ if [ "$1" = root ]; then echo "$base/lib/node_modules"; exit; fi
     yield* fs.writeFileString(
       npm,
       `${fixture}
-for file in "${native}" "${dir}/bin/doket"; do
-  target="$4/lib/node_modules/$file"
-  mkdir -p "$(dirname "$target")"
-  cp "$base/replacement" "$target"
-done
+root="$4/lib/node_modules"
+mkdir -p "$(dirname "$root/${native}")" "$root/${dir}/bin"
+cp "$base/replacement" "$root/${native}"
+echo placeholder > "$root/${dir}/bin/doket"
 `,
     );
 
@@ -259,6 +259,18 @@ done
     ]);
     yield* run({ request, npm });
     expect(yield* fs.readFileString(binary)).toBe(script);
+
+    // A second upgrade starts from the promoted executable, not the dependency.
+    const entry = path.join(root, dir, "bin/doket");
+    expect((yield* fs.stat(entry)).ino).toEqual((yield* fs.stat(binary)).ino);
+    yield* run(
+      { request, npm, binary: entry },
+      { ...fs, link: (from, to) => fs.link(`${from}.missing`, to) },
+    );
+    expect(yield* fs.readFileString(entry)).toBe(script);
+    expect((yield* fs.stat(entry)).ino).not.toEqual(
+      (yield* fs.stat(binary)).ino,
+    );
     expect(yield* fs.readDirectory(path.join(root, "@lawsonoates"))).toEqual([
       "doket",
     ]);
