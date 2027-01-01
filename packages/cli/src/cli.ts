@@ -2,7 +2,7 @@ import { Name, Project } from "@doket/core/project";
 import { Console, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { install } from "./skill.ts";
-import { Service as Store } from "./store.ts";
+import { Store } from "./store.ts";
 import { upgrade } from "./upgrade.ts";
 
 const project = Argument.String("project").pipe(Argument.withSchema(Project));
@@ -47,7 +47,7 @@ const create = Command.make(
   },
   (input) =>
     Effect.gen(function* () {
-      const store = yield* Store;
+      const store = yield* Store.Service;
       yield* Console.log(yield* store.create(input));
     }),
 ).pipe(
@@ -81,7 +81,7 @@ const add = Command.make(
   },
   (input) =>
     Effect.gen(function* () {
-      const store = yield* Store;
+      const store = yield* Store.Service;
       yield* Console.log(yield* store.add(input));
     }),
 ).pipe(
@@ -100,7 +100,7 @@ const list = Command.make(
   { project: project.pipe(Argument.optional), json },
   (input) =>
     Effect.gen(function* () {
-      const store = yield* Store;
+      const store = yield* Store.Service;
 
       if (Option.isSome(input.project)) {
         yield* print(
@@ -126,7 +126,7 @@ const path = Command.make(
   },
   (input) =>
     Effect.gen(function* () {
-      const store = yield* Store;
+      const store = yield* Store.Service;
       yield* Console.log(
         Option.isSome(input.project)
           ? yield* store.path({

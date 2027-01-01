@@ -1,6 +1,16 @@
 import * as Filename from "@doket/core/filename";
 import { type Name, Project } from "@doket/core/project";
-import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { BunFileSystem, BunPath } from "@effect/platform-bun";
+import {
+  Config,
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+} from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { lock } from "./lock.ts";
 
@@ -95,7 +105,7 @@ export const layer = (root: string) =>
       const home = path.resolve(root);
       const base = fs.realPath(home).pipe(failure(home));
 
-      const directory = Effect.fn("Store.directory")(function* (
+      const directory = Effect.fnUntraced(function* (
         project: Project,
         create = false,
       ) {
@@ -234,7 +244,10 @@ export const layer = (root: string) =>
         create: Effect.fn("Store.create")(function* (input) {
           return yield* publish(input, (copy) => fs.writeFileString(copy, ""));
         }),
-        home: base.pipe(Effect.catchTag("Missing", () => Effect.succeed(home))),
+        home: base.pipe(
+          Effect.catchTag("Missing", () => Effect.succeed(home)),
+          Effect.withSpan("Store.home"),
+        ),
         projects,
         list,
         path: Effect.fn("Store.path")(function* (input) {
@@ -258,3 +271,22 @@ export const layer = (root: string) =>
       });
     }),
   );
+
+export const defaultLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const root = yield* Config.option(Config.String("DOKET_HOME"));
+
+    if (Option.isSome(root)) return layer(root.value);
+
+    const legacy = yield* Config.option(Config.String("ISSUE_HOME"));
+
+    if (Option.isSome(legacy)) return layer(legacy.value);
+
+    const path = yield* Path.Path;
+    const home = yield* Config.NonEmptyString("HOME");
+
+    return layer(path.join(home, "projects"));
+  }),
+).pipe(Layer.provide([BunFileSystem.layer, BunPath.layer]));
+
+export * as Store from "./store.ts";

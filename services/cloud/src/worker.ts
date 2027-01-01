@@ -6,6 +6,7 @@ import {
   ByteSize,
   Context,
   Effect,
+  Function,
   Layer,
   Option,
   Predicate,
@@ -27,7 +28,7 @@ import {
 } from "effect/http-api";
 import type { Env } from "../alchemy.run.ts";
 import * as Cloud from "./api.ts";
-import * as Store from "./store.ts";
+import { Store } from "./store.ts";
 
 // One instance per project. Two descriptions can have different R2 keys
 // while competing for the same number.
@@ -85,97 +86,95 @@ const validation = HttpApiMiddleware.layerSchemaErrorTransform(
         ),
 );
 
-const handlers = HttpApiBuilder.group(Cloud.Api, "projects", (group) =>
-  group
-    .handle("list", () =>
-      Store.Service.use((store) => store.projects).pipe(
-        Effect.mapError(unavailable),
-      ),
-    )
-    .handle(
-      "files",
-      Effect.fn(function* ({ params }) {
-        const store = yield* Store.Service;
+const handlers = HttpApiBuilder.group(
+  Cloud.Api,
+  "projects",
+  Effect.fn(function* (group) {
+    const store = yield* Store.Service;
 
-        const files = yield* store
-          .list(params.project)
-          .pipe(Effect.mapError(unavailable));
+    return (
+      group
+        .handle("list", () => store.projects.pipe(Effect.mapError(unavailable)))
+        .handle(
+          "files",
+          Effect.fn(function* ({ params }) {
+            const files = yield* store
+              .list(params.project)
+              .pipe(Effect.mapError(unavailable));
 
-        if (!files.length) {
-          return yield* Effect.fail(
-            Cloud.Missing.make({ error: "Project not found" }),
-          );
-        }
+            if (!files.length) {
+              return yield* Effect.fail(
+                Cloud.Missing.make({ error: "Project not found" }),
+              );
+            }
 
-        return files;
-      }),
-    )
-    .handle(
-      "read",
-      Effect.fn(function* ({ params }) {
-        const store = yield* Store.Service;
-
-        const body = yield* store
-          .read(params.project, params.name)
-          .pipe(Effect.mapError(unavailable));
-
-        if (Option.isNone(body)) {
-          return yield* Effect.fail(
-            Cloud.Missing.make({ error: "File not found" }),
-          );
-        }
-
-        // Pass the R2 stream straight through workerd without copying chunks.
-        return HttpServerResponse.raw(body.value, {
-          headers: {
-            "Content-Type": "application/octet-stream",
-            "X-Content-Type-Options": "nosniff",
-          },
-        });
-      }),
-    )
-    // Read bytes regardless of Content-Type, including empty notes. Bound the
-    // body before calling the writer so a slow upload never holds its lock.
-    .handleRaw(
-      "add",
-      Effect.fn(function* ({ params, query, request }) {
-        if (
-          !request.headers["content-length"] &&
-          request.source instanceof Request &&
-          request.source.body
-        ) {
-          return yield* Effect.fail(
-            Cloud.LengthRequired.make({ error: "Content-Length required" }),
-          );
-        }
-
-        const body = yield* request.arrayBuffer.pipe(
-          Effect.provideService(HttpServerRequest.MaxBodySize, limit),
-          Effect.mapError((err) =>
-            Predicate.isTagged(err.reason, "RequestParseError") &&
-            err.reason.reason === "BodyTooLarge"
-              ? Cloud.TooLarge.make({ error: "File exceeds 5 MiB" })
-              : Cloud.Invalid.make({ error: "Invalid upload" }),
-          ),
-        );
-
-        const store = yield* Store.Service;
-
-        const name = yield* store.add(params.project, query, body).pipe(
-          Effect.catchTags({
-            Exists: () =>
-              Effect.fail(
-                Cloud.Conflict.make({ error: "File already exists" }),
-              ),
-            InvalidFilename: (err) =>
-              Effect.fail(Cloud.Invalid.make({ error: err.message })),
-            Unavailable: () => Effect.fail(unavailable()),
+            return files;
           }),
-        );
+        )
+        .handle(
+          "read",
+          Effect.fn(function* ({ params }) {
+            const body = yield* store
+              .read(params.project, params.name)
+              .pipe(Effect.mapError(unavailable));
 
-        return { project: params.project, name };
-      }),
-    ),
+            if (Option.isNone(body)) {
+              return yield* Effect.fail(
+                Cloud.Missing.make({ error: "File not found" }),
+              );
+            }
+
+            // Pass the R2 stream straight through workerd without copying chunks.
+            return HttpServerResponse.raw(body.value, {
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "X-Content-Type-Options": "nosniff",
+              },
+            });
+          }),
+        )
+        // Read bytes regardless of Content-Type, including empty notes. Bound the
+        // body before calling the writer so a slow upload never holds its lock.
+        .handleRaw(
+          "add",
+          Effect.fn(function* ({ params, query, request }) {
+            if (
+              !request.headers["content-length"] &&
+              request.source instanceof Request &&
+              request.source.body
+            ) {
+              return yield* Effect.fail(
+                Cloud.LengthRequired.make({ error: "Content-Length required" }),
+              );
+            }
+
+            const body = yield* request.arrayBuffer.pipe(
+              Effect.provideService(HttpServerRequest.MaxBodySize, limit),
+              Effect.mapError((err) =>
+                Predicate.isTagged(err.reason, "RequestParseError") &&
+                err.reason.reason === "BodyTooLarge"
+                  ? Cloud.TooLarge.make({ error: "File exceeds 5 MiB" })
+                  : Cloud.Invalid.make({ error: "Invalid upload" }),
+              ),
+            );
+
+            const name = yield* store.add(params.project, query, body).pipe(
+              Effect.catchTags({
+                Exists: () =>
+                  Effect.fail(
+                    Cloud.Conflict.make({ error: "File already exists" }),
+                  ),
+                InvalidFilename: (err) =>
+                  Effect.fail(Cloud.Invalid.make({ error: err.message })),
+                Unavailable: () => Effect.fail(unavailable()),
+              }),
+            );
+
+            return { project: params.project, name };
+          }),
+        )
+    );
+  }),
 ).pipe(Layer.provide([authorization, validation]));
 
 const privacy = HttpRouter.middleware((next) =>
@@ -234,17 +233,18 @@ const routes = HttpApiBuilder.layer(Cloud.Api).pipe(
   Layer.provide([privacy.layer, HttpServer.layerServices]),
 );
 
-const app = HttpRouter.toWebHandler(routes, {
-  disableLogger: true,
-  routerConfig: { ...FindMyWay.strictConfig, maxParamLength: 1024 },
-});
+// Cloudflare reuses the bindings object across requests in the same environment.
+const app = Function.memoize((env: Env) =>
+  HttpRouter.toWebHandler(routes.pipe(Layer.provide(Store.defaultLayer(env))), {
+    disableLogger: true,
+    routerConfig: { ...FindMyWay.strictConfig, maxParamLength: 1024 },
+  }),
+);
 
 export default {
   fetch: (request: Request, env: Env) =>
-    app.handler(
+    app(env).handler(
       request,
-      Context.make(Store.Service, Store.make(env)).pipe(
-        Context.add(Token, Redacted.make(env.TOKEN ?? "")),
-      ),
+      Context.make(Token, Redacted.make(env.TOKEN ?? "")),
     ),
 };

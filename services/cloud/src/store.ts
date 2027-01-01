@@ -1,6 +1,6 @@
 import * as Filename from "@doket/core/filename";
 import { Name, Project } from "@doket/core/project";
-import { Context, Effect, Option, Schema, Stream } from "effect";
+import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
 import type { Env } from "../alchemy.run.ts";
 
 export class Unavailable extends Schema.TaggedError<
@@ -16,6 +16,31 @@ export class Exists extends Schema.TaggedError<
 const Failure = Schema.Union([Filename.InvalidFilename, Exists, Unavailable]);
 
 export type Error = typeof Failure.Type;
+
+export interface Interface {
+  readonly projects: Effect.Effect<readonly Project[], Unavailable>;
+  readonly list: (
+    project: Project,
+  ) => Effect.Effect<readonly Name[], Unavailable>;
+  readonly read: (
+    project: Project,
+    name: Name,
+  ) => Effect.Effect<Option.Option<ReadableStream<Uint8Array>>, Unavailable>;
+  readonly add: (
+    project: Project,
+    input: Filename.Input,
+    body: ArrayBuffer,
+  ) => Effect.Effect<Name, Error>;
+}
+
+export class Service extends Context.Service<Service, Interface>()(
+  "doket/CloudStore",
+) {}
+
+export class Bindings extends Context.Service<
+  Bindings,
+  Pick<Env, "FILES" | "WRITERS">
+>()("doket/CloudStore/Bindings") {}
 
 // Durable Object RPC needs plain data; restore typed failures on the Worker side.
 export const Result = Schema.toCodecJson(Schema.Result(Name, Failure));
@@ -71,44 +96,65 @@ export const write = Effect.fn("Store.write")(function* (
   return Name.make(name);
 });
 
-export const make = (env: Pick<Env, "FILES" | "WRITERS">) => ({
-  projects: entries(env.FILES, "", (page) => page.delimitedPrefixes).pipe(
-    Stream.map((prefix) => prefix.slice(0, -1)),
-    Stream.filter(Schema.is(Project)),
-    Stream.runCollect,
-    Effect.withSpan("Store.projects"),
-  ),
-  list: Effect.fn("Store.list")(function* (project: Project) {
-    return Filename.sort(yield* names(env.FILES, project));
-  }),
-  read: Effect.fn("Store.read")(function* (project: Project, name: Name) {
-    const file = yield* Effect.tryPromise({
-      try: () => env.FILES.get(`${project}/${name}`),
-      catch: unavailable,
-    });
+export const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const env = yield* Bindings;
 
-    return Option.fromNullishOr(file?.body);
-  }),
-  add: Effect.fn("Store.add")(function* (
-    project: Project,
-    input: Filename.Input,
-    body: ArrayBuffer,
-  ) {
-    const response = yield* Effect.tryPromise({
-      try: (): PromiseLike<typeof Result.Encoded> =>
-        env.WRITERS.getByName(project).add(project, input, body),
-      catch: unavailable,
-    });
-
-    const result = yield* Schema.decodeEffect(Result)(response).pipe(
-      Effect.mapError(unavailable),
+    const projects = entries(
+      env.FILES,
+      "",
+      (page) => page.delimitedPrefixes,
+    ).pipe(
+      Stream.map((prefix) => prefix.slice(0, -1)),
+      Stream.filter(Schema.is(Project)),
+      Stream.runCollect,
+      Effect.withSpan("Store.projects"),
     );
 
-    return yield* Effect.fromResult(result);
-  }),
-});
+    const list = Effect.fn("Store.list")(function* (project: Project) {
+      return Filename.sort(yield* names(env.FILES, project));
+    });
 
-export class Service extends Context.Service<
-  Service,
-  ReturnType<typeof make>
->()("doket/CloudStore") {}
+    const read = Effect.fn("Store.read")(function* (
+      project: Project,
+      name: Name,
+    ) {
+      const file = yield* Effect.tryPromise({
+        try: () => env.FILES.get(`${project}/${name}`),
+        catch: unavailable,
+      });
+
+      return Option.fromNullishOr(file?.body);
+    });
+
+    const add = Effect.fn("Store.add")(function* (
+      project: Project,
+      input: Filename.Input,
+      body: ArrayBuffer,
+    ) {
+      const response = yield* Effect.tryPromise({
+        try: (): PromiseLike<typeof Result.Encoded> =>
+          env.WRITERS.getByName(project).add(project, input, body),
+        catch: unavailable,
+      });
+
+      const result = yield* Schema.decodeEffect(Result)(response).pipe(
+        Effect.mapError(unavailable),
+      );
+
+      return yield* Effect.fromResult(result);
+    });
+
+    return Service.of({ projects, list, read, add });
+  }),
+);
+
+export const defaultLayer = (env: Bindings["Service"]) =>
+  layer.pipe(
+    Layer.provide(
+      Layer.succeed(Bindings, { FILES: env.FILES, WRITERS: env.WRITERS }),
+    ),
+  );
+
+export * as Store from "./store.ts";

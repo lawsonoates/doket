@@ -1,37 +1,10 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import {
-  Cause,
-  Config,
-  Console,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Path,
-  Predicate,
-} from "effect";
+import { Cause, Console, Effect, Exit, Option, Predicate } from "effect";
 import { CliError, Command } from "effect/cli";
 import manifest from "../package.json";
 import { command } from "./cli.ts";
-import { layer } from "./store.ts";
-
-const storage = Layer.unwrap(
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    const root = yield* Config.option(Config.String("DOKET_HOME"));
-
-    if (Option.isSome(root)) return layer(root.value);
-
-    const legacy = yield* Config.option(Config.String("ISSUE_HOME"));
-
-    if (Option.isSome(legacy)) return layer(legacy.value);
-
-    const home = yield* Config.NonEmptyString("HOME");
-
-    return layer(path.join(home, "projects"));
-  }),
-);
+import { Store } from "./store.ts";
 
 Effect.gen(function* () {
   const terminal = yield* Console.Console;
@@ -63,7 +36,7 @@ Effect.gen(function* () {
     ),
   );
 }).pipe(
-  Effect.provide(storage.pipe(Layer.provideMerge(BunServices.layer))),
+  Effect.provide([BunServices.layer, Store.defaultLayer]),
   Effect.catchCause((cause) => {
     process.exitCode = Cause.hasInterruptsOnly(cause) ? 130 : 1;
     const err = Cause.findErrorOption(cause);

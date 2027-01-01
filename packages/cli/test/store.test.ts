@@ -1,8 +1,9 @@
 import { Project } from "@doket/core/project";
-import { BunServices } from "@effect/platform-bun";
+import { BunFileSystem, BunPath } from "@effect/platform-bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { Effect, Fiber, Layer, Option } from "effect";
-import { layer, Service } from "../src/store.ts";
+import { Effect, Fiber, FileSystem, Layer, Option } from "effect";
+import { badArgument } from "effect/PlatformError";
+import { Store } from "../src/store.ts";
 import { check, fs, path, temporary } from "./fixtures.ts";
 
 const project = Project.make("Japan trip");
@@ -10,9 +11,11 @@ let root: string;
 let home: string;
 let dir: string;
 
-const open = (home: string) =>
-  Service.pipe(
-    Effect.provide(layer(home).pipe(Layer.provide(BunServices.layer))),
+const open = (home: string, filesystem = BunFileSystem.layer) =>
+  Store.Service.pipe(
+    Effect.provide(
+      Store.layer(home).pipe(Layer.provide([filesystem, BunPath.layer])),
+    ),
   );
 
 beforeEach(async () => {
@@ -22,6 +25,21 @@ beforeEach(async () => {
 });
 
 afterEach(() => Effect.runPromise(fs.remove(root, { recursive: true })));
+
+check("an invalid root fails instead of listing an empty store", function* () {
+  const invalid = badArgument({
+    module: "FileSystem",
+    method: "realPath",
+    description: "Invalid path",
+  });
+
+  const store = yield* open(
+    home,
+    FileSystem.layerNoop({ realPath: () => Effect.fail(invalid) }),
+  );
+
+  expect(yield* Effect.flip(store.projects)).toBe(invalid);
+});
 
 check(
   "normalizes descriptions and preserves the source and its extension",
