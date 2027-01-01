@@ -4,6 +4,8 @@
   "references": [
     { "path": "./packages/cli" },
     { "path": "./packages/core" },
+    { "path": "./services/cloud" },
+    { "path": "./services/cloud/test" },
     { "path": "./services/site" }
   ]
 }

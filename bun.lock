@@ -40,6 +40,23 @@
         "@types/bun": "catalog:",
       },
     },
+    "services/cloud": {
+      "name": "@doket/cloud",
+      "dependencies": {
+        "@doket/core": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@alchemy.run/cloudflare": "^2.0.0-beta.87",
+        "@cloudflare/workers-types": "5.20261121.1",
+        "@effect/platform-bun": "4.1.5",
+        "@effect/platform-node": "4.1.5",
+        "@tsconfig/bun": "catalog:",
+        "@tsconfig/node22": "catalog:",
+        "@types/bun": "catalog:",
+        "alchemy": "^2.0.0-beta.87",
+      },
+    },
     "services/site": {
       "name": "@doket/site",
       "version": "0.0.1",
@@ -82,6 +99,7 @@
   },
   "catalog": {
     "@tsconfig/bun": "1.0.12",
+    "@tsconfig/node22": "22.0.2",
     "@types/bun": "1.5.0",
     "effect": "4.1.5",
   },
@@ -259,6 +277,8 @@
     "@distilled.cloud/s3": ["@distilled.cloud/s3@1.0.0-rc.20", "", { "dependencies": { "@distilled.cloud/aws4signer": "1.0.0-rc.20", "@distilled.cloud/core": "1.0.0-rc.20" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-MqJlG+CVCgkIX7iPDo8hb4YlcEELYTlJFLg2Whp8TjBPieViNiiRAJR/5TtDApa38dzrTsMc69ul965Myagrdg=="],
 
     "@doket/cli": ["@doket/cli@workspace:packages/cli"],
+
+    "@doket/cloud": ["@doket/cloud@workspace:services/cloud"],
 
     "@doket/core": ["@doket/core@workspace:packages/core"],
 
@@ -581,6 +601,8 @@
     "@ts-morph/common": ["@ts-morph/common@0.27.0", "", { "dependencies": { "fast-glob": "^3.3.3", "minimatch": "^10.0.1", "path-browserify": "^1.0.1" } }, "sha512-Wf29UqxWDpc+i61k3oIOzcUfQt79PIT9y/MWfAGlrkjg6lBC1hwDECLXPVJAhWjiGbfBCxZd65F/LIZF3+jeJQ=="],
 
     "@tsconfig/bun": ["@tsconfig/bun@1.0.12", "", {}, "sha512-/7sosWfGyWpPtJGwQtTcq8piOWZF8Xjy57lx//8MGBdn5a03Q6qcDTcZ9Zo3Qv3Ui764mp1HZiMlL+RYU6WarA=="],
+
+    "@tsconfig/node22": ["@tsconfig/node22@22.0.2", "", {}, "sha512-Kmwj4u8sDRDrMYRoN9FDEcXD8UpBSaPQQ24Gz+Gamqfm7xxn+GBR7ge/Z7pK8OXNGyUzbSwJj+TH6B+DS/epyA=="],
 
     "@turbo/darwin-64": ["@turbo/darwin-64@2.11.10", "", { "os": "darwin", "cpu": "x64" }, "sha512-By4idRap5+nLnMuRzLB4qkOPRlvNdyY1ne4VJYDyUoUB11H94k7uif9mbe3JT8JSNXs1D68uMcBj6hJ/jMQRvA=="],
 

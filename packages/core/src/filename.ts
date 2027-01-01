@@ -145,7 +145,7 @@ const order = Order.Struct({
 });
 
 // Parse each name once, keeping the original spelling for display and ties.
-export const sort = (names: readonly string[]) =>
+export const sort = <A extends string>(names: readonly A[]) =>
   pipe(
     names,
     Array.map((name) => ({ name, number: parse(name) })),
