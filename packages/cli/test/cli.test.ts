@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Option } from "effect";
 import manifest from "../package.json";
-import { check, fs, path, temporary } from "../test/fixtures.ts";
+import { check, fs, path, temporary } from "./fixtures.ts";
 
 const { join } = path;
-const main = join(import.meta.dir, "main.ts");
+const main = join(import.meta.dir, "../src/main.ts");
 
 const binary =
   process.env.DOKET_BIN_PATH && path.resolve(process.env.DOKET_BIN_PATH);

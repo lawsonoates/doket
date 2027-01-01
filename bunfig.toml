@@ -118,7 +118,7 @@ files = ["**/*.{ts,tsx,cts,mts}"]
 "@typescript-eslint/triple-slash-reference" = "error"
 
 [[lint.overrides]]
-files = ["packages/web/**"]
+files = ["services/site/**"]
 
 [lint.overrides.rules]
 "react-hooks/exhaustive-deps" = "error"

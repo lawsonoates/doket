@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { ConfigProvider, Console, Effect, FileSystem, Path } from "effect";
 import manifest from "../package.json";
-import { check, fs, path, temporary } from "../test/fixtures.ts";
-import { upgrade } from "./upgrade.ts";
+import { upgrade } from "../src/upgrade.ts";
+import { check, fs, path, temporary } from "./fixtures.ts";
 
 type Environment = {
   HOME: string;

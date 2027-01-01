@@ -25,9 +25,9 @@ jobs:
       - name: Check the tag matches the package version
         if: github.event_name == 'push'
         run: |
-          version=$(jq -r .version packages/app/package.json)
+          version=$(jq -r .version packages/cli/package.json)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match packages/app version $version" >&2
+            echo "Tag $GITHUB_REF_NAME does not match packages/cli version $version" >&2
             exit 1
           fi
 
@@ -57,14 +57,14 @@ jobs:
         with:
           bun-version: 1.5.0
 
-      # The root tsconfig extends @tsconfig/bun, even on app-only builds.
-      - run: bun install --frozen-lockfile --filter @doket/app --linker hoisted
+      # The root tsconfig extends @tsconfig/bun, even on CLI-only builds.
+      - run: bun install --frozen-lockfile --filter @doket/cli --linker hoisted
       - name: Build trimmed AOT binary
         run: bun run build
-        working-directory: packages/app
+        working-directory: packages/cli
 
       - name: Test the packaged executable
-        working-directory: packages/app
+        working-directory: packages/cli
         run: |
           name=doket-${{ matrix.target }}
           tar -xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP" doket
@@ -75,8 +75,8 @@ jobs:
         with:
           name: doket-${{ matrix.target }}
           path: |
-            packages/app/dist/doket-${{ matrix.target }}.tar.gz
-            packages/app/dist/doket-${{ matrix.target }}/package.json
+            packages/cli/dist/doket-${{ matrix.target }}.tar.gz
+            packages/cli/dist/doket-${{ matrix.target }}/package.json
           compression-level: 0
           if-no-files-found: error
 
@@ -101,10 +101,10 @@ jobs:
         with:
           pattern: doket-*
           merge-multiple: true
-          path: packages/app/dist
+          path: packages/cli/dist
 
       - name: Assemble npm packages from the tested archives
-        working-directory: packages/app/dist
+        working-directory: packages/cli/dist
         run: |
           for name in doket-{linux,darwin}-{x64,arm64}; do
             jq -e --arg name "$name" --arg tag "$GITHUB_REF_NAME" \
@@ -120,7 +120,7 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
-          gh release upload "$GITHUB_REF_NAME" packages/app/dist/*.tar.gz --clobber
+          gh release upload "$GITHUB_REF_NAME" packages/cli/dist/*.tar.gz --clobber
 
       # Trusted publishing authenticates through the id-token permission, with no token,
       # and adds provenance. This npm release has npm stage. Staged versions go live only once approved with 2FA.
@@ -128,4 +128,4 @@ jobs:
 
       - name: Stage on npm
         run: bun run publish:npm --stage
-        working-directory: packages/app
+        working-directory: packages/cli

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect } from "bun:test";
 import { Effect } from "effect";
 import manifest from "../package.json";
-import { check, fs, path, temporary } from "../test/fixtures.ts";
+import { check, fs, path, temporary } from "./fixtures.ts";
 
 const runtime = Bun.which("node") ?? process.execPath;
 const platform = `doket-${process.platform}-${process.arch}`;
@@ -20,9 +20,12 @@ beforeEach(() =>
       native = path.join(dir, "bin/doket");
       yield* fs.makeDirectory(path.dirname(entry), { recursive: true });
       yield* fs.makeDirectory(path.dirname(native), { recursive: true });
-      yield* fs.copyFile(path.join(import.meta.dir, "placeholder.sh"), entry);
       yield* fs.copyFile(
-        path.join(import.meta.dir, "postinstall.cjs"),
+        path.join(import.meta.dir, "../npm/placeholder.sh"),
+        entry,
+      );
+      yield* fs.copyFile(
+        path.join(import.meta.dir, "../npm/postinstall.cjs"),
         path.join(root, "postinstall.cjs"),
       );
 

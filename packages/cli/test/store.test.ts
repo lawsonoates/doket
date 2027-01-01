@@ -1,8 +1,9 @@
+import { Project } from "@doket/core/project";
 import { BunServices } from "@effect/platform-bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Effect, Fiber, Layer, Option } from "effect";
-import { check, fs, path, temporary } from "../test/fixtures.ts";
-import { layer, Project, Service } from "./store.ts";
+import { layer, Service } from "../src/store.ts";
+import { check, fs, path, temporary } from "./fixtures.ts";
 
 const project = Project.make("Japan trip");
 let root: string;
@@ -225,7 +226,7 @@ check(
 check("a waiting writer resumes when the lock holder is killed", function* () {
   const store = yield* open(home);
   yield* fs.makeDirectory(dir, { recursive: true });
-  const holder = path.join(import.meta.dir, "../test/hold.ts");
+  const holder = path.join(import.meta.dir, "hold.ts");
 
   const writer = yield* Effect.acquireUseRelease(
     Effect.sync(() =>

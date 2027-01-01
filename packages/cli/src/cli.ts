@@ -1,7 +1,8 @@
+import { Name, Project } from "@doket/core/project";
 import { Console, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { install } from "./skill.ts";
-import { Name, Project, Service as Store } from "./store.ts";
+import { Service as Store } from "./store.ts";
 import { upgrade } from "./upgrade.ts";
 
 const project = Argument.String("project").pipe(Argument.withSchema(Project));

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@doket/app",
+  "name": "@doket/cli",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lawsonoates/doket.git",
-    "directory": "packages/app"
+    "directory": "packages/cli"
   },
   "type": "module",
   "bin": {
@@ -22,8 +22,9 @@
     "publish:npm": "bun script/publish.ts"
   },
   "dependencies": {
+    "@doket/core": "workspace:*",
     "@effect/platform-bun": "4.1.5",
-    "effect": "4.1.5"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",

@@ -1,10 +1,9 @@
-import { resolve } from "node:path";
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 
 export const Website = Cloudflare.Website.Astro("Website", {
-  rootDir: resolve(import.meta.dirname, "packages/web"),
+  rootDir: import.meta.dirname,
   domain: "doket.dev",
   astro: { output: "static", site: "https://doket.dev" },
   assets: { notFoundHandling: "single-page-application" },

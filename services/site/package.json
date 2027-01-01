@@ -1,5 +1,5 @@
 {
-  "name": "@doket/web",
+  "name": "@doket/site",
   "type": "module",
   "version": "0.0.1",
   "private": true,
@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "deploy": "alchemy deploy",
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "astro check"
@@ -34,7 +35,13 @@
     "vite": "^8.3.5"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "^2.0.0-beta.87",
+    "@alchemy.run/frontend-frameworks": "^2.0.0-beta.87",
     "@astrojs/check": "^0.9",
+    "@effect/platform-bun": "4.1.5",
+    "@effect/platform-node": "4.1.5",
+    "alchemy": "^2.0.0-beta.87",
+    "effect": "catalog:",
     "typescript": "~6.0.2"
   }
 }

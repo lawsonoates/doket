@@ -4,15 +4,7 @@
   "workspaces": {
     "": {
       "name": "doket",
-      "dependencies": {
-        "@alchemy.run/cloudflare": "^2.0.0-beta.87",
-        "@effect/platform-bun": "4.1.5",
-        "@effect/platform-node": "4.1.5",
-        "alchemy": "^2.0.0-beta.87",
-        "effect": "4.1.5",
-      },
       "devDependencies": {
-        "@alchemy.run/frontend-frameworks": "^2.0.0-beta.87",
         "@effect/tsgo": "0.81.1",
         "@oxlint/plugins": "1.78.0",
         "@tsconfig/bun": "catalog:",
@@ -22,15 +14,16 @@
         "typescript": "catalog:",
       },
     },
-    "packages/app": {
-      "name": "@doket/app",
+    "packages/cli": {
+      "name": "@doket/cli",
       "version": "0.1.0",
       "bin": {
         "doket": "./src/main.ts",
       },
       "dependencies": {
+        "@doket/core": "workspace:*",
         "@effect/platform-bun": "4.1.5",
-        "effect": "4.1.5",
+        "effect": "catalog:",
       },
       "devDependencies": {
         "@tsconfig/bun": "catalog:",
@@ -38,8 +31,19 @@
         "typescript": "catalog:",
       },
     },
-    "packages/web": {
-      "name": "@doket/web",
+    "packages/core": {
+      "name": "@doket/core",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "services/site": {
+      "name": "@doket/site",
       "version": "0.0.1",
       "dependencies": {
         "@astrojs/react": "^7",
@@ -62,7 +66,13 @@
         "vite": "^8.3.5",
       },
       "devDependencies": {
+        "@alchemy.run/cloudflare": "^2.0.0-beta.87",
+        "@alchemy.run/frontend-frameworks": "^2.0.0-beta.87",
         "@astrojs/check": "^0.9",
+        "@effect/platform-bun": "4.1.5",
+        "@effect/platform-node": "4.1.5",
+        "alchemy": "^2.0.0-beta.87",
+        "effect": "catalog:",
         "typescript": "~6.0.2",
       },
     },
@@ -74,6 +84,7 @@
   "catalog": {
     "@tsconfig/bun": "1.0.12",
     "@types/bun": "1.5.0",
+    "effect": "4.1.5",
     "typescript": "7.1.2",
   },
   "packages": {
@@ -249,9 +260,11 @@
 
     "@distilled.cloud/s3": ["@distilled.cloud/s3@1.0.0-rc.20", "", { "dependencies": { "@distilled.cloud/aws4signer": "1.0.0-rc.20", "@distilled.cloud/core": "1.0.0-rc.20" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-MqJlG+CVCgkIX7iPDo8hb4YlcEELYTlJFLg2Whp8TjBPieViNiiRAJR/5TtDApa38dzrTsMc69ul965Myagrdg=="],
 
-    "@doket/app": ["@doket/app@workspace:packages/app"],
+    "@doket/cli": ["@doket/cli@workspace:packages/cli"],
 
-    "@doket/web": ["@doket/web@workspace:packages/web"],
+    "@doket/core": ["@doket/core@workspace:packages/core"],
+
+    "@doket/site": ["@doket/site@workspace:services/site"],
 
     "@dotenvx/dotenvx": ["@dotenvx/dotenvx@1.75.1", "", { "dependencies": { "@dotenvx/primitives": "^0.8.0", "commander": "^11.1.0", "conf": "^10.2.0", "dotenv": "^17.2.1", "enquirer": "^2.4.1", "env-paths": "^2.2.1", "execa": "^5.1.1", "fdir": "^6.2.0", "ignore": "^5.3.0", "object-treeify": "1.1.33", "open": "^8.4.2", "picomatch": "^4.0.4", "systeminformation": "^5.22.11", "undici": "^7.11.0", "which": "^4.0.0", "yocto-spinner": "^1.1.0" }, "bin": { "dotenvx": "src/cli/dotenvx.js" } }, "sha512-/BITOC9dmS/edY2zQwZNicQ059O6RKabtQfyEafV0nGtfYRNHYy1DIPiYVcov40+tob9hfmBnbR963dS+EQ1DQ=="],
 
@@ -1411,9 +1424,9 @@
 
     "@bruits/satteri-wasm32-wasi/@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2" } }, "sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw=="],
 
-    "@doket/web/@astrojs/check": ["@astrojs/check@0.9.12", "", { "dependencies": { "@astrojs/language-server": "^2.17.3", "chokidar": "^5.0.0", "kleur": "^4.1.5", "yargs": "^18.2.0" }, "peerDependencies": { "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "astro-check": "./bin/astro-check.js" } }, "sha512-hazpqxIfZWj2VhyPyR0pOEQ/IhFDM/2nIApL96zMXABdD8NrUKYDmhxTy7h+drTDl9MQG/Sd1ET/4amadVJUUA=="],
+    "@doket/site/@astrojs/check": ["@astrojs/check@0.9.12", "", { "dependencies": { "@astrojs/language-server": "^2.17.3", "chokidar": "^5.0.0", "kleur": "^4.1.5", "yargs": "^18.2.0" }, "peerDependencies": { "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "astro-check": "./bin/astro-check.js" } }, "sha512-hazpqxIfZWj2VhyPyR0pOEQ/IhFDM/2nIApL96zMXABdD8NrUKYDmhxTy7h+drTDl9MQG/Sd1ET/4amadVJUUA=="],
 
-    "@doket/web/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+    "@doket/site/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@dotenvx/dotenvx/commander": ["commander@11.1.0", "", {}, "sha512-yPVavfyCcRhmorC7rWlkHn15b4wDVgVmBA7kV4QVBsF7kv/9TKJAbAXVTxvTnwP8HHKjRCJDClKbciiYS7p0DQ=="],
 
