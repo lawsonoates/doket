@@ -5,8 +5,7 @@
       "cache": false
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"]
+      "dependsOn": ["^typecheck"]
     }
   }
 }

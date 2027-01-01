@@ -1,4 +1,3 @@
 {
-  "$schema": "../../node_modules/@effect/tsgo/schema.json",
-  "extends": "../../tsconfig.json"
+  "extends": "@tsconfig/bun/tsconfig.json"
 }

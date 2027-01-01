@@ -11,7 +11,7 @@
         "@types/bun": "catalog:",
         "bun": "1.5.0",
         "turbo": "^2.9.3",
-        "typescript": "catalog:",
+        "typescript": "7.1.2",
       },
     },
     "packages/cli": {
@@ -28,7 +28,6 @@
       "devDependencies": {
         "@tsconfig/bun": "catalog:",
         "@types/bun": "catalog:",
-        "typescript": "catalog:",
       },
     },
     "packages/core": {
@@ -39,7 +38,6 @@
       "devDependencies": {
         "@tsconfig/bun": "catalog:",
         "@types/bun": "catalog:",
-        "typescript": "catalog:",
       },
     },
     "services/site": {
@@ -71,6 +69,7 @@
         "@astrojs/check": "^0.9",
         "@effect/platform-bun": "4.1.5",
         "@effect/platform-node": "4.1.5",
+        "@tsconfig/bun": "catalog:",
         "alchemy": "^2.0.0-beta.87",
         "effect": "catalog:",
         "typescript": "~6.0.2",
@@ -85,7 +84,6 @@
     "@tsconfig/bun": "1.0.12",
     "@types/bun": "1.5.0",
     "effect": "4.1.5",
-    "typescript": "7.1.2",
   },
   "packages": {
     "@alchemy.run/acme": ["@alchemy.run/acme@2.0.0-beta.87", "", { "dependencies": { "@distilled.cloud/acme": "1.0.0-rc.20" }, "peerDependencies": { "alchemy": "2.0.0-beta.87", "effect": "^4.1.4" } }, "sha512-ifXmSexsV3E7Jix6FwP17AqXz3yQDP20jCLdZecUyFSKNPGmZ2jGe1+XNfwdcccOvTVM1eL89iESjGScqEOICg=="],

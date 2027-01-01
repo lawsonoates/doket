@@ -12,7 +12,7 @@
     "deploy": "alchemy deploy",
     "preview": "astro preview",
     "astro": "astro",
-    "typecheck": "astro check"
+    "typecheck": "astro check && bun check --no-script"
   },
   "dependencies": {
     "@astrojs/react": "^7",
@@ -40,6 +40,7 @@
     "@astrojs/check": "^0.9",
     "@effect/platform-bun": "4.1.5",
     "@effect/platform-node": "4.1.5",
+    "@tsconfig/bun": "catalog:",
     "alchemy": "^2.0.0-beta.87",
     "effect": "catalog:",
     "typescript": "~6.0.2"

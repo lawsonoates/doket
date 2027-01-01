@@ -9,12 +9,11 @@
   ],
   "type": "module",
   "scripts": {
-    "check": "bun fmt --check && bun lint",
+    "check": "bun fmt --check && bun lint && bun run typecheck",
     "deploy": "bun run --cwd services/site deploy",
     "fix": "bun lint --fix && bun fmt",
-    "prepare": "effect-tsgo patch --typescript --no-oxlint",
     "test": "bun turbo run test",
-    "typecheck": "bun turbo run typecheck"
+    "typecheck": "bun turbo run typecheck && effect-tsgo diagnostics --project tsconfig.effect.json --strict"
   },
   "devDependencies": {
     "@effect/tsgo": "0.81.1",
@@ -23,7 +22,7 @@
     "@types/bun": "catalog:",
     "bun": "1.5.0",
     "turbo": "^2.9.3",
-    "typescript": "catalog:"
+    "typescript": "7.1.2"
   },
   "packageManager": "bun@1.5.0",
   "overrides": {
@@ -33,7 +32,6 @@
   "catalog": {
     "@tsconfig/bun": "1.0.12",
     "@types/bun": "1.5.0",
-    "effect": "4.1.5",
-    "typescript": "7.1.2"
+    "effect": "4.1.5"
   }
 }
