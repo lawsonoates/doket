@@ -100,7 +100,9 @@ test(
       expect(
         (yield* HttpClient.post(`${files}?description=unauthorized`)).status,
       ).toBe(401);
-      expect((yield* api.post(`${files}?description=...`)).status).toBe(400);
+      const invalid = yield* api.post(`${files}?description=...`);
+      expect(invalid.status).toBe(400);
+      expect(yield* invalid.text).toContain("Include letters or numbers.");
       expect((yield* api.get(`${root}/a%2Fb/files`)).status).toBe(400);
       expect((yield* api.post(files)).status).toBe(400);
       expect(

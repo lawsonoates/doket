@@ -1,17 +1,14 @@
-import type * as Filename from "@doket/core/filename";
-import type { Project } from "@doket/core/project";
-import { DurableObject } from "cloudflare:workers";
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import {
   Array,
   ByteSize,
+  Config,
   Context,
   Effect,
-  Function,
   Layer,
   Option,
   Predicate,
   Redacted,
-  Schema,
 } from "effect";
 import {
   FindMyWay,
@@ -26,23 +23,8 @@ import {
   HttpApiMiddleware,
   HttpApiSecurity,
 } from "effect/http-api";
-import type { Env } from "../alchemy.run.ts";
 import * as Cloud from "./api.ts";
 import { Store } from "./store.ts";
-
-// One instance per project. Two descriptions can have different R2 keys
-// while competing for the same number.
-export class Writer extends DurableObject<{ FILES: R2Bucket }> {
-  add(project: Project, input: Filename.Input, body: ArrayBuffer) {
-    return this.ctx.blockConcurrencyWhile(() =>
-      Store.write(this.env.FILES, project, input, body).pipe(
-        Effect.result,
-        Effect.flatMap(Schema.encodeEffect(Store.Result)),
-        Effect.runPromise,
-      ),
-    );
-  }
-}
 
 const Token = Context.Reference<Redacted.Redacted<string>>("doket/Token", {
   defaultValue: () => Redacted.make(""),
@@ -230,21 +212,22 @@ const routes = HttpApiBuilder.layer(Cloud.Api).pipe(
   Layer.merge(
     HttpRouter.addAll([...unsupported, HttpRouter.route("*", "/*", missing)]),
   ),
-  Layer.provide([privacy.layer, HttpServer.layerServices]),
+  Layer.provide([privacy.layer, HttpServer.layerServices, Store.defaultLayer]),
 );
 
-// Cloudflare reuses the bindings object across requests in the same environment.
-const app = Function.memoize((env: Env) =>
-  HttpRouter.toWebHandler(routes.pipe(Layer.provide(Store.defaultLayer(env))), {
-    disableLogger: true,
-    routerConfig: { ...FindMyWay.strictConfig, maxParamLength: 1024 },
+export default Cloudflare.Worker(
+  "Api",
+  { main: "./src/worker.ts", compatibility: { date: "2026-10-26" } },
+  Effect.gen(function* () {
+    const token = yield* Config.Redacted("DOKET_CLOUD_TOKEN");
+
+    const fetch = yield* HttpRouter.toHttpEffect(routes).pipe(
+      Effect.provideService(HttpRouter.RouterConfig, {
+        ...FindMyWay.strictConfig,
+        maxParamLength: 1024,
+      }),
+    );
+
+    return { fetch: Effect.provideService(fetch, Token, token) };
   }),
 );
-
-export default {
-  fetch: (request: Request, env: Env) =>
-    app(env).handler(
-      request,
-      Context.make(Token, Redacted.make(env.TOKEN ?? "")),
-    ),
-};

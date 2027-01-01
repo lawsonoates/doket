@@ -1,19 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import { Config, Effect } from "effect";
-import type { Writer } from "./src/worker.ts";
-
-const api = Cloudflare.Worker("Api", {
-  main: "./src/worker.ts",
-  compatibility: { date: "2026-10-26" },
-  env: {
-    FILES: Cloudflare.R2.Bucket("Files", { publicAccess: false }),
-    WRITERS: Cloudflare.DurableObject<Writer>("Writer"),
-    TOKEN: Config.Redacted("DOKET_CLOUD_TOKEN"),
-  },
-});
-
-export type Env = Cloudflare.InferEnv<typeof api>;
+import { Effect } from "effect";
+import api from "./src/worker.ts";
 
 export default Alchemy.Stack(
   "doket-cloud",
